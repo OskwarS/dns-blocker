@@ -28,7 +28,7 @@ public final class QueryHandler {
     }
 
     /** Pusty wynik oznacza, że na ten pakiet nie wolno odpowiadać. */
-    public Optional<byte[]> handle(byte[] packet) {
+    public Optional<byte[]> handle(byte[] packet, boolean tcp) {
         // Odpowiadanie na odpowiedzi (flaga QR) mogłoby zapętlić dwa serwery.
         if (packet.length < HEADER_LENGTH || (packet[2] & 0x80) != 0) {
             return Optional.empty();
@@ -39,22 +39,30 @@ public final class QueryHandler {
         } catch (MalformedPacketException e) {
             return Optional.of(ResponseBuilder.formatError(packet));
         }
+        byte[] response = respond(packet, query, tcp);
+        // Klient UDP przyjmie tylko tyle, ile zapowiedział; resztę odbierze po TCP.
+        return Optional.of(!tcp && response.length > query.udpPayloadSize()
+                ? ResponseBuilder.truncated(response, query.questionEnd())
+                : response);
+    }
+
+    private byte[] respond(byte[] packet, DnsQuery query, boolean tcp) {
         if ((query.flags() & OPCODE_MASK) != 0) {
-            return Optional.of(ResponseBuilder.error(packet, query, RCODE_NOT_IMPLEMENTED));
+            return ResponseBuilder.error(packet, query, RCODE_NOT_IMPLEMENTED);
         }
         if (blocklist.isBlocked(query.question().name())) {
-            return Optional.of(ResponseBuilder.blocked(packet, query));
+            return ResponseBuilder.blocked(packet, query);
         }
         Optional<byte[]> cached = cache.get(packet, query);
         if (cached.isPresent()) {
-            return cached;
+            return cached.get();
         }
         try {
-            byte[] response = upstream.query(packet, query);
+            byte[] response = upstream.query(packet, query, tcp);
             cache.put(query, response);
-            return Optional.of(response);
+            return response;
         } catch (IOException e) {
-            return Optional.of(ResponseBuilder.error(packet, query, RCODE_SERVER_FAILURE));
+            return ResponseBuilder.error(packet, query, RCODE_SERVER_FAILURE);
         }
     }
 }

@@ -133,3 +133,26 @@ Ta sama nazwa ma różne odpowiedzi dla IPv4 i IPv6. Klient bez EDNS nie może z
 ## 15. Znane ograniczenie: równoczesne takie same pytania
 
 Dwa jednakowe zapytania, które przyjdą, zanim nadejdzie pierwsza odpowiedź, oba trafią do serwera nadrzędnego. Można je łączyć w jedno, ale przy jednym komputerze zysk jest mały, a kod trudniejszy.
+
+## 16. TCP obok UDP
+
+**Wybór:** gdy odpowiedź nie mieści się w limicie klienta, wysyłamy po UDP samo pytanie z flagą TC. Klient ponawia je po TCP, które też obsługujemy.
+
+**Odrzucone:** samo UDP. Domeny z dużymi odpowiedziami przestałyby działać. Samo TCP też odpada, bo klienci pytają najpierw po UDP, a otwarcie połączenia kosztuje dodatkową wymianę pakietów.
+
+**Pytanie: po co dwa bajty długości przed komunikatem w TCP?**
+UDP zachowuje granice pakietów, a TCP to ciągły strumień bajtów. Jeden odczyt może zwrócić pół komunikatu albo półtora, więc trzeba wiedzieć, gdzie komunikat się kończy.
+
+## 17. Limit równoczesnych zapytań
+
+**Wybór:** semafor z 1000 miejsc, wspólny dla UDP i TCP. Bez wolnego miejsca zapytanie odrzucamy od razu i liczymy.
+
+**Odrzucone:** czekanie na miejsce. Kolejka rosłaby bez końca, a klient i tak by zrezygnował, zanim dostanie odpowiedź.
+
+**Pytanie: po co limit, skoro wątki wirtualne są tanie?**
+Tani jest wątek, ale nie to, czego używa: każde zapytanie do serwera nadrzędnego zajmuje gniazdo, port i bufor. Bez limitu zepsuty program mógłby wyczerpać porty całego komputera.
+
+**Pytanie: czemu miejsce w TCP zajmuje zapytanie, a nie połączenie?**
+Klient może trzymać otwarte połączenie i nic nie pisać. Zajmowałby wtedy miejsce za darmo. Bezczynne połączenie zamykamy po 10 s.
+
+**Ograniczenie:** samych otwartych połączeń TCP nie limitujemy. Nasłuchujemy tylko na tym komputerze, więc mógłby to wykorzystać jedynie program już na nim działający.

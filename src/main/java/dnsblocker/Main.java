@@ -16,6 +16,7 @@ import java.util.List;
 
 public final class Main {
     private static final int DNS_PORT = 53;
+    private static final int MAX_CONCURRENT = 1000;
     private static final int CACHE_ENTRIES = 10_000;
     private static final Duration UPSTREAM_TIMEOUT = Duration.ofSeconds(2);
 
@@ -55,7 +56,7 @@ public final class Main {
 
         DnsCache cache = new DnsCache(CACHE_ENTRIES, InstantSource.system());
         DnsServer server = new DnsServer(
-                new QueryHandler(blocklist, cache, new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT)), listen);
+                new QueryHandler(blocklist, cache, new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT)), listen, MAX_CONCURRENT);
         try {
             server.start();
         } catch (IOException e) {

@@ -4,10 +4,12 @@ import dnsblocker.protocol.DnsParser;
 import dnsblocker.protocol.DnsQuery;
 import dnsblocker.protocol.DnsResponse;
 import dnsblocker.protocol.MalformedPacketException;
+import java.io.EOFException;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
@@ -17,14 +19,15 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Pyta prawdziwy serwer DNS przez UDP.
+ * Pyta prawdziwy serwer DNS przez UDP albo TCP.
  *
- * <p>Każda próba ma nowe gniazdo z losowym portem i losowy identyfikator. Ktoś, kto chce podrobić
+ * <p>Każda próba UDP ma nowe gniazdo z losowym portem i losowy identyfikator. Ktoś, kto chce podrobić
  * odpowiedź, musi więc odgadnąć obie wartości, zanim przyjdzie ta prawdziwa.
  */
 public final class NetworkUpstream implements Upstream {
     private static final int ATTEMPTS = 2;
     private static final int FLAG_RESPONSE = 0x8000;
+    private static final int MIN_UDP_BUFFER = 4096;
     private static final int FIRST_DYNAMIC_PORT = 49152;
     private static final int PORT_LIMIT = 65536;
     private static final int PORT_DRAWS = 10;
@@ -42,12 +45,17 @@ public final class NetworkUpstream implements Upstream {
     }
 
     @Override
-    public byte[] query(byte[] query, DnsQuery parsed) throws IOException {
+    public byte[] query(byte[] query, DnsQuery parsed, boolean tcp) throws IOException {
         IOException failure = null;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             InetSocketAddress server = servers.get(attempt % servers.size());
             try {
-                return exchange(server, query, parsed);
+                int id = random.nextInt(0x10000);
+                byte[] outgoing = withId(query, id);
+                byte[] response = tcp
+                        ? exchangeTcp(server, outgoing, id, parsed)
+                        : exchangeUdp(server, outgoing, id, parsed);
+                return withId(response, parsed.id());
             } catch (IOException e) {
                 if (failure != null) {
                     e.addSuppressed(failure);
@@ -58,32 +66,66 @@ public final class NetworkUpstream implements Upstream {
         throw failure;
     }
 
-    private byte[] exchange(InetSocketAddress server, byte[] query, DnsQuery parsed) throws IOException {
-        int upstreamId = random.nextInt(0x10000);
-        byte[] outgoing = withId(query, upstreamId);
-
+    private byte[] exchangeUdp(InetSocketAddress server, byte[] outgoing, int id, DnsQuery parsed)
+            throws IOException {
+        long deadline = System.nanoTime() + timeout.toNanos();
         try (DatagramSocket socket = openOnRandomPort()) {
             // Połączone gniazdo UDP przyjmuje pakiety tylko od tego jednego adresu.
             socket.connect(server);
             socket.send(new DatagramPacket(outgoing, outgoing.length));
 
-            byte[] buffer = new byte[parsed.udpPayloadSize()];
-            long deadline = System.nanoTime() + timeout.toNanos();
+            byte[] buffer = new byte[Math.max(MIN_UDP_BUFFER, parsed.udpPayloadSize())];
             while (true) {
-                // Limit dotyczy całej próby, więc śmieciowe pakiety nie przedłużają czekania.
-                long millisLeft = Duration.ofNanos(deadline - System.nanoTime()).toMillis();
-                if (millisLeft <= 0) {
-                    throw new SocketTimeoutException("Brak odpowiedzi od " + server);
-                }
-                socket.setSoTimeout((int) millisLeft);
+                socket.setSoTimeout(millisUntil(deadline));
                 DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
                 socket.receive(packet);
                 byte[] response = Arrays.copyOf(buffer, packet.getLength());
-                if (isAnswerTo(response, upstreamId, parsed)) {
-                    return withId(response, parsed.id());
+                if (isAnswerTo(response, id, parsed)) {
+                    return response;
                 }
             }
         }
+    }
+
+    private byte[] exchangeTcp(InetSocketAddress server, byte[] outgoing, int id, DnsQuery parsed)
+            throws IOException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        try (Socket socket = new Socket()) {
+            socket.connect(server, millisUntil(deadline));
+            socket.getOutputStream().write(ByteBuffer.allocate(2 + outgoing.length)
+                    .putShort((short) outgoing.length).put(outgoing).array());
+
+            byte[] length = readFully(socket, 2, deadline);
+            byte[] response = readFully(socket, ByteBuffer.wrap(length).getShort() & 0xFFFF, deadline);
+            if (!isAnswerTo(response, id, parsed)) {
+                throw new IOException("Odpowiedź TCP nie pasuje do pytania");
+            }
+            return response;
+        }
+    }
+
+    /** Jeden odczyt z TCP może zwrócić tylko część danych, więc czytamy aż do skutku. */
+    private static byte[] readFully(Socket socket, int length, long deadline) throws IOException {
+        byte[] data = new byte[length];
+        int filled = 0;
+        while (filled < length) {
+            socket.setSoTimeout(millisUntil(deadline));
+            int count = socket.getInputStream().read(data, filled, length - filled);
+            if (count == -1) {
+                throw new EOFException("Serwer zamknął połączenie przed końcem odpowiedzi");
+            }
+            filled += count;
+        }
+        return data;
+    }
+
+    /** Limit dotyczy całej próby, więc kolejne odczyty nie przedłużają czekania. */
+    private static int millisUntil(long deadline) throws SocketTimeoutException {
+        long millis = Duration.ofNanos(deadline - System.nanoTime()).toMillis();
+        if (millis <= 0) {
+            throw new SocketTimeoutException("Serwer nadrzędny nie odpowiedział na czas");
+        }
+        return (int) millis;
     }
 
     private static boolean isAnswerTo(byte[] packet, int expectedId, DnsQuery query) {

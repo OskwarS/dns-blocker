@@ -134,8 +134,8 @@ class DnsServerTest {
                 freePort = probe.getLocalPort();
             }
             InetSocketAddress free = new InetSocketAddress("127.0.0.1", freePort);
-            try (DnsServer server = new DnsServer(new QueryHandler(BLOCKLIST, newCache(), (query, parsed) -> query),
-                    List.of(free, (InetSocketAddress) taken.getLocalSocketAddress()))) {
+            try (DnsServer server = new DnsServer(new QueryHandler(BLOCKLIST, newCache(), (query, parsed, tcp) -> query),
+                    List.of(free, (InetSocketAddress) taken.getLocalSocketAddress()), 1000)) {
                 assertThrows(BindException.class, server::start);
                 new DatagramSocket(free).close();
             }
@@ -163,25 +163,18 @@ class DnsServerTest {
     }
 
     private static DnsServer start(FakeUpstream upstream, int timeoutMillis, String address) throws IOException {
-        QueryHandler handler = new QueryHandler(BLOCKLIST, newCache(),
-                new NetworkUpstream(List.of(upstream.address()), Duration.ofMillis(timeoutMillis)));
-        DnsServer server = new DnsServer(handler, List.of(new InetSocketAddress(address, 0)));
-        server.start();
+        DnsServer server = TestServers.start(new QueryHandler(BLOCKLIST, newCache(),
+                new NetworkUpstream(List.of(upstream.address()), Duration.ofMillis(timeoutMillis))),
+                address, 1000, Duration.ofSeconds(10));
         assertEquals(1, server.boundAddresses().size());
         return server;
     }
 
     private static byte[] ask(DnsServer server, byte[] query) throws IOException {
-        return ask(server, query, 5000);
+        return TestServers.askUdp(server, query, 5000);
     }
 
     private static byte[] ask(DnsServer server, byte[] query, int timeoutMillis) throws IOException {
-        try (DatagramSocket client = new DatagramSocket()) {
-            client.setSoTimeout(timeoutMillis);
-            client.send(new DatagramPacket(query, query.length, server.boundAddresses().getFirst()));
-            DatagramPacket answer = new DatagramPacket(new byte[4096], 4096);
-            client.receive(answer);
-            return Arrays.copyOf(answer.getData(), answer.getLength());
-        }
+        return TestServers.askUdp(server, query, timeoutMillis);
     }
 }

@@ -68,8 +68,43 @@ class NetworkUpstreamTest {
         }
     }
 
+    @Test
+    void receivesUdpAnswerLargerThanClientLimit() throws Exception {
+        try (FakeUpstream server = new FakeUpstream()) {
+            server.recordsPerAnswer(61); // 1005 bajtów przy limicie klienta 512
+            assertArrayEquals(FakeUpstream.answer(QUERY, 61), ask(1000, server.address()));
+        }
+    }
+
+    @Test
+    void asksOverTcp() throws Exception {
+        try (FakeUpstream server = new FakeUpstream()) {
+            server.recordsPerAnswer(4000); // 64 kB, więcej niż mieści jeden pakiet sieciowy
+            assertArrayEquals(FakeUpstream.answer(QUERY, 4000), askTcp(2000, server.address()));
+            assertEquals(1, server.tcpQueries());
+            assertEquals(0, server.receivedIds().size());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"SILENT", "WRONG_ID_THEN_ANSWER"})
+    void retriesOverTcp(Behavior firstBehavior) throws Exception {
+        try (FakeUpstream server = new FakeUpstream(firstBehavior)) {
+            assertArrayEquals(FakeUpstream.answer(QUERY), askTcp(300, server.address()));
+            assertEquals(2, server.tcpQueries());
+        }
+    }
+
     private static byte[] ask(int timeoutMillis, InetSocketAddress... servers) throws Exception {
+        return ask(false, timeoutMillis, servers);
+    }
+
+    private static byte[] askTcp(int timeoutMillis, InetSocketAddress... servers) throws Exception {
+        return ask(true, timeoutMillis, servers);
+    }
+
+    private static byte[] ask(boolean tcp, int timeoutMillis, InetSocketAddress... servers) throws Exception {
         return new NetworkUpstream(List.of(servers), Duration.ofMillis(timeoutMillis))
-                .query(QUERY, DnsParser.parseQuery(QUERY));
+                .query(QUERY, DnsParser.parseQuery(QUERY), tcp);
     }
 }

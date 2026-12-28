@@ -111,7 +111,7 @@ Polecenia:
 | Polecenie | Działanie | Administrator |
 |---|---|---|
 | `start` | pełne uruchomienie ze zmianą DNS | tak |
-| `start --no-system-dns --port 5353` | tryb do nauki i testów, nie zmienia Windows | nie |
+| `start --no-system-dns --port 5454` | tryb do nauki i testów, nie zmienia Windows | nie |
 | `restore` | przywraca DNS z zapisanego pliku | tak |
 | `check` | pokazuje port 53, karty sieciowe i ich DNS | nie |
 
@@ -159,7 +159,7 @@ Do README trafiają sprzęt, wersja Javy, sposób pomiaru i wyniki, także te ni
 Każdy etap kończy się czymś, co działa i da się pokazać:
 
 1. Parser i testy.
-2. Serwer przekazujący zapytania na porcie 5353.
+2. Serwer przekazujący zapytania na porcie 5454.
 3. Lista blokowanych domen.
 4. Cache.
 5. Limity, timeouty, TCP.

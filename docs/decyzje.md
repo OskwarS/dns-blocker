@@ -46,3 +46,31 @@ Windows i przeglądarka zapamiętują odpowiedź. Po dodaniu domeny do wyjątkó
 
 **Pytanie: co z typami rekordów, których nie znacie?**
 Przechodzą bez zmian. Do pominięcia rekordu wystarczy jego długość.
+
+## 6. Wątek wirtualny na zapytanie
+
+**Wybór:** jeden zwykły wątek na gniazdo odbiera pakiety, a każde zapytanie dostaje własny wątek wirtualny.
+
+**Odrzucone:** pętla zdarzeń (NIO), bo rozbija prostą kolejność kroków na wiele zdarzeń. Pula zwykłych wątków, bo przy 50 wątkach 51. zapytanie musi czekać, aż któreś się skończy.
+
+**Pytanie: co się dzieje, gdy wątek wirtualny czeka na sieć?**
+Java odkłada go na bok, a wątek systemowy zajmuje się innym zapytaniem. Dlatego 200 zapytań po 200 ms kończy się w teście poniżej 2 s, a nie po 40 s.
+
+**Pytanie: czemu odbieranie działa na zwykłym wątku?**
+Są tylko dwa takie wątki i żyją tyle co program, więc wątek wirtualny nic by tu nie dał.
+
+## 7. Losowy port i identyfikator
+
+**Wybór:** każda próba używa nowego gniazda z losowym portem i losowego identyfikatora z `SecureRandom`. Sprawdzamy nadawcę, identyfikator i pytanie.
+
+**Odrzucone:** przekazywanie identyfikatora klienta. Ma tylko 16 bitów, więc przy stałym porcie da się go odgadnąć i podrzucić fałszywy adres.
+
+**Pytanie: co z pakietem, który się nie zgadza?**
+Pomijamy go i czekamy dalej, ale limit 2 s liczy się dla całej próby. Śmieciowe pakiety nie przedłużą więc czekania.
+
+## 8. Kopiowanie bufora
+
+**Wybór:** przed przekazaniem zapytania do wątku wirtualnego kopiujemy je z bufora odbiorczego.
+
+**Pytanie: co by się stało bez kopii?**
+Następny pakiet nadpisałby bufor, gdy poprzedni wątek jeszcze go czyta. Klient dostałby czasem odpowiedź na cudze pytanie, i to tylko pod obciążeniem.

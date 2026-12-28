@@ -98,10 +98,10 @@ Przypadki, o których projekt nie mówi wprost, a które mogą zaboleć:
 **Pliki:** `upstream/*`, `server/*`, `Main`, `Options`, `dns-blocker.cmd`; testy `NetworkUpstreamTest`, `DnsServerTest`, pomocniczy `testing/FakeUpstream`.
 
 **Udostępnia:**
-- `interface Upstream { byte[] query(byte[] query, DnsQuery parsed, boolean tcp) throws IOException; }`
+- `interface Upstream { byte[] query(byte[] query, DnsQuery parsed) throws IOException; }`; parametr `tcp` dochodzi w zadaniu 6
 - `NetworkUpstream(List<InetSocketAddress> servers, Duration timeout)`
-- `QueryHandler.handle(byte[] packet, boolean tcp)` zwraca `Optional<byte[]>`; pusty wynik oznacza brak odpowiedzi
-- `DnsServer(QueryHandler handler, List<InetSocketAddress> addresses, int maxConcurrent)` z `start()` i `close()`
+- `QueryHandler.handle(byte[] packet)` zwraca `Optional<byte[]>`; pusty wynik oznacza brak odpowiedzi
+- `DnsServer(QueryHandler handler, List<InetSocketAddress> addresses)` z `start()`, `boundAddresses()` i `close()`; limit dochodzi w zadaniu 6
 - `FakeUpstream`: odpowiada od razu, z opóźnieniem, wcale, z błędnym identyfikatorem lub z błędnym pytaniem; liczy zapytania
 
 - [ ] **Testy serwera nadrzędnego:**
@@ -116,7 +116,7 @@ Przypadki, o których projekt nie mówi wprost, a które mogą zaboleć:
   - 200 równoczesnych zapytań przy opóźnieniu 200 ms kończy się łącznie poniżej 2 s
 - [ ] **Kod:** nowe, połączone gniazdo dla każdej próby; druga próba trafia do następnego serwera, jeśli istnieje. Limit równoczesności dochodzi w zadaniu 6.
 - [ ] **Uruchamianie:** opcje `--no-system-dns`, `--port` (domyślnie 53) i `--upstream`. Na razie `start` wymaga `--no-system-dns` i `--upstream`. `dns-blocker.cmd` sprawdza, czy używa Javy 25, bo polecenie `java` wskazuje teraz Javę 8.
-- [ ] **Sprawdzenie na żywo:** serwer na 5353 z `--upstream 172.20.10.1`. Windowsowy `nslookup` pozwala podać port opcją `-port=5353`; ma zwrócić adres `example.com`.
+- [ ] **Sprawdzenie na żywo:** serwer na 5454 z `--upstream` równym bieżącemu DNS karty. Pytania zadaje `scripts/ask.ps1`, bo `nslookup` pomija ustawiony port. Port 5353 odpada: zajmuje go mDNS (Bonjour).
 - [ ] **Decyzje:** wątki wirtualne a pętla zdarzeń; po co losowy port i identyfikator.
 
 ## Zadanie 4: Lista blokowanych domen
@@ -201,7 +201,7 @@ Przypadki, o których projekt nie mówi wprost, a które mogą zaboleć:
 - [ ] **Testy panelu:** działa tylko pod `127.0.0.1`; `Host` równy `127.0.0.1:port` lub `localhost:port` jest przyjęty, a `evil.example` daje 403; metoda POST daje 405; nieznany adres 404; domena z `<script>`, cudzysłowem i `\` daje poprawny JSON.
 - [ ] **Testy wykrywania:** token jest nieznany do chwili zapytania o `<token>.check.dnsblocker.test`. Ta nazwa oraz `use-application-dns.net` dostają NXDOMAIN i nie trafiają do statystyk. Pamiętamy najwyżej 100 tokenów.
 - [ ] **Kod strony:** u góry liczniki i czasy, pod nimi lista na żywo i ranking blokowanych (sekcja 6 projektu); odświeżanie co 1 s, domeny wstawiane przez `textContent`. Utrata połączenia pokazuje „Bloker nie działa”. W trybie `--no-system-dns` test szyfrowanego DNS jest ukryty. Port zmienia `--panel-port`, domyślnie 8080.
-- [ ] **Sprawdzenie w przeglądarce:** serwer na 5353, kilka zapytań z `nslookup`, panel pokazuje blokadę, cache i przekazanie; konsola bez błędów.
+- [ ] **Sprawdzenie w przeglądarce:** serwer na 5454, kilka zapytań ze `scripts/ask.ps1`, panel pokazuje blokadę, cache i przekazanie; konsola bez błędów.
 - [ ] **Decyzje:** DNS rebinding; odpytywanie co sekundę a WebSocket.
 
 ## Zadanie 9: Bezpieczne przełączanie DNS, bez dotykania Windows
@@ -263,6 +263,6 @@ Przypadki, o których projekt nie mówi wprost, a które mogą zaboleć:
 
 **Pliki:** `README.md`, uzupełnienie `docs/decyzje.md`.
 
-- [ ] **README:** co to jest, zrzut panelu bez prywatnych domen, schemat drogi zapytania, szybki start na 5353, pełny start, `restore`, polecenie ratunkowe bez Javy, tabela pomiarów, ograniczenia (szyfrowany DNS, YouTube, zmiana sieci, brak nazwy programu).
+- [ ] **README:** co to jest, zrzut panelu bez prywatnych domen, schemat drogi zapytania, szybki start na 5454, pełny start, `restore`, polecenie ratunkowe bez Javy, tabela pomiarów, ograniczenia (szyfrowany DNS, YouTube, zmiana sieci, brak nazwy programu).
 - [ ] **Sprawdzenie:** wykonaj instrukcję dosłownie w nowej kopii folderu; wszystkie testy przechodzą.
 - [ ] **Rozmowa:** w `docs/decyzje.md` dodaj opis projektu na 60 sekund oraz listę pytań do przećwiczenia.

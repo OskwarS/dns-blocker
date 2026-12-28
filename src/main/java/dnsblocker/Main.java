@@ -1,0 +1,47 @@
+package dnsblocker;
+
+import dnsblocker.server.DnsServer;
+import dnsblocker.server.QueryHandler;
+import dnsblocker.upstream.NetworkUpstream;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.time.Duration;
+import java.util.List;
+
+public final class Main {
+    private static final int DNS_PORT = 53;
+    private static final Duration UPSTREAM_TIMEOUT = Duration.ofSeconds(2);
+
+    private Main() {
+    }
+
+    public static void main(String[] args) {
+        Options options;
+        try {
+            options = Options.parse(args);
+        } catch (IllegalArgumentException e) {
+            System.err.println(e.getMessage());
+            System.err.println(Options.USAGE);
+            System.exit(2);
+            return;
+        }
+
+        List<InetSocketAddress> upstreams = options.upstreams().stream()
+                .map(address -> new InetSocketAddress(address, DNS_PORT))
+                .toList();
+        // Tylko adresy pętli zwrotnej: serwer jest niedostępny dla innych urządzeń w sieci.
+        List<InetSocketAddress> listen = List.of(
+                new InetSocketAddress("127.0.0.1", options.port()),
+                new InetSocketAddress("::1", options.port()));
+
+        DnsServer server = new DnsServer(new QueryHandler(new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT)), listen);
+        try {
+            server.start();
+        } catch (IOException e) {
+            System.err.println("Nie można otworzyć portu " + options.port() + ": " + e.getMessage());
+            System.exit(1);
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(server::close));
+        System.out.println("Serwer działa na 127.0.0.1 i ::1, port " + options.port() + ". Ctrl+C kończy pracę.");
+    }
+}

@@ -1,5 +1,8 @@
 package dnsblocker.protocol;
 
+import static dnsblocker.testing.Packets.A_IN;
+import static dnsblocker.testing.Packets.EXAMPLE_COM;
+import static dnsblocker.testing.Packets.bytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -7,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,12 +20,10 @@ class DnsQueryParserTest {
     // Nagłówek: identyfikator, flagi (RD), liczniki: pytania, odpowiedzi, authority, additional.
     private static final String HEADER = "1234 0100 0001 0000 0000 0000";
     private static final String HEADER_WITH_ADDITIONAL = "1234 0100 0001 0000 0000 0001";
-    private static final String EXAMPLE_COM = "07 6578616d706c65 03 636f6d 00";
-    private static final String TYPE_A_CLASS_IN = "0001 0001";
 
     @Test
     void readsPlainQuery() throws Exception {
-        DnsQuery query = parse(HEADER, EXAMPLE_COM, TYPE_A_CLASS_IN);
+        DnsQuery query = parse(HEADER, EXAMPLE_COM, A_IN);
 
         assertEquals(0x1234, query.id());
         assertEquals(0x0100, query.flags());
@@ -38,29 +38,29 @@ class DnsQueryParserTest {
     @Test
     void lowercasesName() throws Exception {
         assertEquals("example.com",
-                parse(HEADER, "07 4578416d506c45 03 436f4d 00", TYPE_A_CLASS_IN).question().name());
+                parse(HEADER, "07 4578416d506c45 03 436f4d 00", A_IN).question().name());
     }
 
     @Test
     void readsRootDomainAsEmptyName() throws Exception {
-        assertEquals("", parse(HEADER, "00", TYPE_A_CLASS_IN).question().name());
+        assertEquals("", parse(HEADER, "00", A_IN).question().name());
     }
 
     @Test
     void escapesDotInsideLabel() throws Exception {
         // Jedna etykieta "a.b", a nie dwie etykiety "a" i "b".
-        assertEquals("a\\.b.com", parse(HEADER, "03 612e62 03 636f6d 00", TYPE_A_CLASS_IN).question().name());
+        assertEquals("a\\.b.com", parse(HEADER, "03 612e62 03 636f6d 00", A_IN).question().name());
     }
 
     @Test
     void readsCheckingDisabledFlag() throws Exception {
-        assertTrue(parse("1234 0110 0001 0000 0000 0000", EXAMPLE_COM, TYPE_A_CLASS_IN).checkingDisabled());
+        assertTrue(parse("1234 0110 0001 0000 0000 0000", EXAMPLE_COM, A_IN).checkingDisabled());
     }
 
     @Test
     void readsEdnsSizeAndDnssecFlag() throws Exception {
         // OPT: pusta nazwa, typ 41, rozmiar 1232, flaga DO, brak danych.
-        DnsQuery query = parse(HEADER_WITH_ADDITIONAL, EXAMPLE_COM, TYPE_A_CLASS_IN,
+        DnsQuery query = parse(HEADER_WITH_ADDITIONAL, EXAMPLE_COM, A_IN,
                 "00 0029 04d0 00008000 0000");
 
         assertTrue(query.hasEdns());
@@ -70,7 +70,7 @@ class DnsQueryParserTest {
 
     @Test
     void raisesTooSmallEdnsSizeTo512() throws Exception {
-        DnsQuery query = parse(HEADER_WITH_ADDITIONAL, EXAMPLE_COM, TYPE_A_CLASS_IN,
+        DnsQuery query = parse(HEADER_WITH_ADDITIONAL, EXAMPLE_COM, A_IN,
                 "00 0029 0064 00000000 0000");
 
         assertEquals(512, query.udpPayloadSize());
@@ -81,7 +81,7 @@ class DnsQueryParserTest {
     void followsCompressionPointerAndContinuesRightAfterIt() throws Exception {
         // Pierwszy rekord ma nazwę "wskaźnik na bajt 12", czyli na example.com z pytania.
         // Rekord OPT za nim odczytamy tylko wtedy, gdy parser wróci zaraz za wskaźnik.
-        DnsQuery query = parse("1234 0100 0001 0000 0000 0002", EXAMPLE_COM, TYPE_A_CLASS_IN,
+        DnsQuery query = parse("1234 0100 0001 0000 0000 0002", EXAMPLE_COM, A_IN,
                 "c00c 0001 0001 00000000 0004 01020304",
                 "00 0029 04d0 00000000 0000");
 
@@ -118,14 +118,14 @@ class DnsQueryParserTest {
         String longest = label63.repeat(3) + "3d" + "61".repeat(61) + "00";
         String tooLong = label63.repeat(3) + "3e" + "61".repeat(62) + "00";
 
-        assertEquals(253, parse(HEADER, longest, TYPE_A_CLASS_IN).question().name().length());
-        assertThrows(MalformedPacketException.class, () -> parse(HEADER, tooLong, TYPE_A_CLASS_IN));
+        assertEquals(253, parse(HEADER, longest, A_IN).question().name().length());
+        assertThrows(MalformedPacketException.class, () -> parse(HEADER, tooLong, A_IN));
     }
 
     @Test
     void survivesRandomPackets() {
         Random random = new Random(20261227);
-        byte[] valid = bytes(HEADER_WITH_ADDITIONAL, EXAMPLE_COM, TYPE_A_CLASS_IN, "00 0029 04d0 00008000 0000");
+        byte[] valid = bytes(HEADER_WITH_ADDITIONAL, EXAMPLE_COM, A_IN, "00 0029 04d0 00008000 0000");
 
         assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
             for (int i = 0; i < 100_000; i++) {
@@ -157,9 +157,5 @@ class DnsQueryParserTest {
 
     private static DnsQuery parse(String... hexParts) throws MalformedPacketException {
         return DnsParser.parseQuery(bytes(hexParts));
-    }
-
-    private static byte[] bytes(String... hexParts) {
-        return HexFormat.of().parseHex(String.join("", hexParts).replace(" ", ""));
     }
 }

@@ -28,3 +28,21 @@ Wskaźnik na samego siebie zawiesiłby naiwny parser w nieskończonej pętli. U 
 
 **Pytanie: czemu nie wyjątek niesprawdzany?**
 Zły pakiet z sieci to normalna sytuacja, a nie błąd programisty. Serwer musi na nią odpowiedzieć.
+
+## 4. Blokada zwraca 0.0.0.0, a nie NXDOMAIN
+
+**Wybór:** dla typu A odpowiadamy `0.0.0.0`, dla AAAA `::`, a dla innych typów pustą odpowiedzią bez błędu.
+
+**Odrzucone:** NXDOMAIN, czyli „taka domena nie istnieje”. To też działa, ale oznacza brak całej nazwy dla każdego typu, a część programów reaguje na to ponawianiem lub szukaniem innej nazwy. Odrzuciliśmy też `127.0.0.1`: program łączyłby się wtedy z tym, co akurat działa na naszym komputerze.
+
+**Pytanie: czemu TTL wynosi tylko 60 sekund?**
+Windows i przeglądarka zapamiętują odpowiedź. Po dodaniu domeny do wyjątków stary wynik zniknie najpóźniej po około minucie.
+
+## 5. Zapamiętujemy położenie rekordów, nie ich treść
+
+**Wybór:** `RecordInfo` mówi, gdzie w pakiecie leży TTL i dane. Oryginalne bajty zostają bez zmian.
+
+**Odrzucone:** zamiana całej odpowiedzi na obiekty i ponowny zapis. Trzeba by znać format każdego typu rekordu, a przeniesienie danych zepsułoby wskaźniki kompresji, bo te liczą pozycję od początku pakietu.
+
+**Pytanie: co z typami rekordów, których nie znacie?**
+Przechodzą bez zmian. Do pominięcia rekordu wystarczy jego długość.

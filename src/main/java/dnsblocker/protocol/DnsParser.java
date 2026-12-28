@@ -1,5 +1,9 @@
 package dnsblocker.protocol;
 
+import dnsblocker.protocol.RecordInfo.Section;
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Zamienia bajty komunikatu DNS (RFC 1035) na obiekty.
  *
@@ -11,6 +15,9 @@ public final class DnsParser {
     private static final int MAX_NAME_LENGTH = 255;
     private static final int MIN_UDP_PAYLOAD = 512;
     private static final int TYPE_OPT = 41;
+    private static final long MAX_TTL = 0x7FFF_FFFFL;
+    private static final int RCODE_MASK = 0x000F;
+    private static final int FLAG_TRUNCATED = 0x0200;
     private static final int FLAG_CHECKING_DISABLED = 0x0010;
     private static final long EDNS_FLAG_DNSSEC_OK = 0x8000;
 
@@ -18,43 +25,72 @@ public final class DnsParser {
     }
 
     public static DnsQuery parseQuery(byte[] packet) throws MalformedPacketException {
-        requireAvailable(packet, 0, HEADER_LENGTH);
-        int id = readUint16(packet, 0);
+        ParsedQuestion question = readQuestion(packet);
         int flags = readUint16(packet, 2);
+
+        RecordInfo opt = null;
+        for (RecordInfo record : readRecords(packet, question.end())) {
+            if (record.type() == TYPE_OPT) {
+                if (opt != null) {
+                    throw new MalformedPacketException("Więcej niż jeden rekord OPT");
+                }
+                opt = record;
+            }
+        }
+        // OPT używa zwykłych pól inaczej: klasa (2 bajty przed TTL) to rozmiar pakietu, a TTL to flagi.
+        int udpPayloadSize = opt == null
+                ? MIN_UDP_PAYLOAD
+                : Math.max(MIN_UDP_PAYLOAD, readUint16(packet, opt.ttlOffset() - 2));
+        boolean dnssecOk = opt != null && (opt.ttl() & EDNS_FLAG_DNSSEC_OK) != 0;
+
+        return new DnsQuery(readUint16(packet, 0), flags, question.value(), question.end(),
+                opt != null, udpPayloadSize, dnssecOk, (flags & FLAG_CHECKING_DISABLED) != 0);
+    }
+
+    public static DnsResponse parseResponse(byte[] packet) throws MalformedPacketException {
+        ParsedQuestion question = readQuestion(packet);
+        int flags = readUint16(packet, 2);
+        return new DnsResponse(readUint16(packet, 0), flags, flags & RCODE_MASK, (flags & FLAG_TRUNCATED) != 0,
+                question.value(), question.end(), readRecords(packet, question.end()));
+    }
+
+    private record ParsedQuestion(Question value, int end) {
+    }
+
+    private static ParsedQuestion readQuestion(byte[] packet) throws MalformedPacketException {
+        requireAvailable(packet, 0, HEADER_LENGTH);
         int questionCount = readUint16(packet, 4);
-        int recordCount = readUint16(packet, 6) + readUint16(packet, 8) + readUint16(packet, 10);
         if (questionCount != 1) {
             throw new MalformedPacketException("Oczekiwano jednego pytania, jest: " + questionCount);
         }
-
         ParsedName name = readName(packet, HEADER_LENGTH);
         int type = readUint16(packet, name.end());
         int dnsClass = readUint16(packet, name.end() + 2);
-        int questionEnd = name.end() + 4;
+        return new ParsedQuestion(new Question(name.value(), type, dnsClass), name.end() + 4);
+    }
 
-        boolean hasEdns = false;
-        int udpPayloadSize = MIN_UDP_PAYLOAD;
-        boolean dnssecOk = false;
-        int position = questionEnd;
-        for (int i = 0; i < recordCount; i++) {
-            int fields = readName(packet, position).end();
-            int recordType = readUint16(packet, fields);
-            int dataLength = readUint16(packet, fields + 8);
-            if (recordType == TYPE_OPT) {
-                if (hasEdns) {
-                    throw new MalformedPacketException("Więcej niż jeden rekord OPT");
+    private static List<RecordInfo> readRecords(byte[] packet, int start) throws MalformedPacketException {
+        List<RecordInfo> records = new ArrayList<>();
+        int position = start;
+        for (Section section : Section.values()) {
+            // Liczniki trzech sekcji leżą w nagłówku kolejno na pozycjach 6, 8 i 10.
+            int count = readUint16(packet, 6 + 2 * section.ordinal());
+            for (int i = 0; i < count; i++) {
+                int fields = readName(packet, position).end();
+                int type = readUint16(packet, fields);
+                int ttlOffset = fields + 4;
+                long ttl = readUint32(packet, ttlOffset);
+                if (type != TYPE_OPT && ttl > MAX_TTL) {
+                    ttl = 0; // RFC 2181: wartość z ustawionym najwyższym bitem traktujemy jak zero
                 }
-                // OPT używa zwykłych pól inaczej: klasa to rozmiar pakietu, a TTL to flagi.
-                hasEdns = true;
-                udpPayloadSize = Math.max(MIN_UDP_PAYLOAD, readUint16(packet, fields + 2));
-                dnssecOk = (readUint32(packet, fields + 4) & EDNS_FLAG_DNSSEC_OK) != 0;
+                int dataLength = readUint16(packet, fields + 8);
+                int dataOffset = fields + 10;
+                requireAvailable(packet, dataOffset, dataLength);
+                records.add(new RecordInfo(section, type, ttl, ttlOffset, dataOffset, dataLength));
+                position = dataOffset + dataLength;
             }
-            requireAvailable(packet, fields + 10, dataLength);
-            position = fields + 10 + dataLength;
         }
-
-        return new DnsQuery(id, flags, new Question(name.value(), type, dnsClass), questionEnd,
-                hasEdns, udpPayloadSize, dnssecOk, (flags & FLAG_CHECKING_DISABLED) != 0);
+        return List.copyOf(records);
     }
 
     /** Nazwa oraz pozycja pierwszego bajtu za nią w miejscu, od którego zaczęto czytać. */

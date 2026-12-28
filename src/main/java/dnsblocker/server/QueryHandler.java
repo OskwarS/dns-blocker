@@ -1,6 +1,7 @@
 package dnsblocker.server;
 
 import dnsblocker.blocklist.Blocklist;
+import dnsblocker.cache.DnsCache;
 import dnsblocker.protocol.DnsParser;
 import dnsblocker.protocol.DnsQuery;
 import dnsblocker.protocol.MalformedPacketException;
@@ -17,10 +18,12 @@ public final class QueryHandler {
     private static final int RCODE_NOT_IMPLEMENTED = 4;
 
     private final Blocklist blocklist;
+    private final DnsCache cache;
     private final Upstream upstream;
 
-    public QueryHandler(Blocklist blocklist, Upstream upstream) {
+    public QueryHandler(Blocklist blocklist, DnsCache cache, Upstream upstream) {
         this.blocklist = blocklist;
+        this.cache = cache;
         this.upstream = upstream;
     }
 
@@ -42,8 +45,14 @@ public final class QueryHandler {
         if (blocklist.isBlocked(query.question().name())) {
             return Optional.of(ResponseBuilder.blocked(packet, query));
         }
+        Optional<byte[]> cached = cache.get(packet, query);
+        if (cached.isPresent()) {
+            return cached;
+        }
         try {
-            return Optional.of(upstream.query(packet, query));
+            byte[] response = upstream.query(packet, query);
+            cache.put(query, response);
+            return Optional.of(response);
         } catch (IOException e) {
             return Optional.of(ResponseBuilder.error(packet, query, RCODE_SERVER_FAILURE));
         }

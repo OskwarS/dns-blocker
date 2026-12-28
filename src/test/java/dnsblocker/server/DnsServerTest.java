@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dnsblocker.blocklist.Blocklist;
 import dnsblocker.blocklist.HashDomainSet;
+import dnsblocker.cache.DnsCache;
 import dnsblocker.testing.FakeUpstream;
 import dnsblocker.testing.FakeUpstream.Behavior;
 import dnsblocker.upstream.NetworkUpstream;
@@ -20,6 +21,7 @@ import java.net.DatagramSocket;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -112,11 +114,13 @@ class DnsServerTest {
             long start = System.nanoTime();
             List<Future<byte[]>> answers = new ArrayList<>();
             for (int i = 0; i < queries; i++) {
-                answers.add(clients.submit(() -> ask(server, QUERY)));
+                byte[] query = queryForSubdomain(i); // różne nazwy, żeby nie pomógł cache
+                answers.add(clients.submit(() -> ask(server, query)));
             }
-            for (Future<byte[]> answer : answers) {
-                assertArrayEquals(FakeUpstream.answer(QUERY), answer.get());
+            for (int i = 0; i < queries; i++) {
+                assertArrayEquals(FakeUpstream.answer(queryForSubdomain(i)), answers.get(i).get());
             }
+            assertEquals(queries, upstream.receivedIds().size());
             long millis = Duration.ofNanos(System.nanoTime() - start).toMillis();
             assertTrue(millis < 2000, "trwało " + millis + " ms");
         }
@@ -130,7 +134,7 @@ class DnsServerTest {
                 freePort = probe.getLocalPort();
             }
             InetSocketAddress free = new InetSocketAddress("127.0.0.1", freePort);
-            try (DnsServer server = new DnsServer(new QueryHandler(BLOCKLIST, (query, parsed) -> query),
+            try (DnsServer server = new DnsServer(new QueryHandler(BLOCKLIST, newCache(), (query, parsed) -> query),
                     List.of(free, (InetSocketAddress) taken.getLocalSocketAddress()))) {
                 assertThrows(BindException.class, server::start);
                 new DatagramSocket(free).close();
@@ -138,8 +142,28 @@ class DnsServerTest {
         }
     }
 
+    @Test
+    void answersRepeatedQuestionFromCache() throws Exception {
+        try (FakeUpstream upstream = new FakeUpstream(); DnsServer server = start(upstream, 1000, "127.0.0.1")) {
+            ask(server, QUERY);
+            byte[] again = bytes("beef 0100 0001 0000 0000 0000", EXAMPLE_COM, A_IN);
+
+            assertArrayEquals(Arrays.copyOf(again, 2), Arrays.copyOf(ask(server, again), 2));
+            assertEquals(1, upstream.receivedIds().size());
+        }
+    }
+
+    private static DnsCache newCache() {
+        return new DnsCache(1000, InstantSource.system());
+    }
+
+    private static byte[] queryForSubdomain(int number) {
+        return bytes("1234 0100 0001 0000 0000 0000", "04", "%08x".formatted(0x61616161 + number),
+                EXAMPLE_COM, A_IN);
+    }
+
     private static DnsServer start(FakeUpstream upstream, int timeoutMillis, String address) throws IOException {
-        QueryHandler handler = new QueryHandler(BLOCKLIST,
+        QueryHandler handler = new QueryHandler(BLOCKLIST, newCache(),
                 new NetworkUpstream(List.of(upstream.address()), Duration.ofMillis(timeoutMillis)));
         DnsServer server = new DnsServer(handler, List.of(new InetSocketAddress(address, 0)));
         server.start();

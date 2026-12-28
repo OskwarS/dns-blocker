@@ -101,3 +101,35 @@ Do samego odczytu tak, jeśli wątki dostały go już w pełni zbudowanego. Gwar
 
 **Pytanie: czemu limit czasu obejmuje całe pobieranie?**
 Serwer może zacząć odpowiadać i zamilknąć. Bez takiego limitu bloker czekałby przy starcie bez końca.
+
+## 12. Cache zmniejsza TTL
+
+**Wybór:** przy odczycie odejmujemy od TTL czas, który odpowiedź spędziła w cache. Wpis wygasa z najkrótszym TTL spośród swoich rekordów.
+
+**Odrzucone:** zwracanie pierwotnego TTL. Odpowiedź po 200 z 300 sekund znowu dostałaby 300, więc Windows trzymałby stary adres dłużej, niż pozwolił właściciel domeny.
+
+**Pytanie: czy zapamiętujecie też „nie ma takiej domeny”?**
+Tak, na czas podany w rekordzie SOA (RFC 2308). Błędów serwera nie zapisujemy, bo chwilowa awaria trwałaby wtedy dłużej niż naprawdę.
+
+## 13. LRU i jedna blokada
+
+**Wybór:** `LinkedHashMap` w kolejności użycia i jeden `ReentrantLock`. Powyżej 10 000 wpisów znika najdawniej używany.
+
+**Odrzucone:** `ConcurrentHashMap`, bo nie pamięta kolejności użycia. Do LRU potrzebna byłaby druga struktura i pilnowanie zgodności obu.
+
+**Pytanie: czemu blokada jest potrzebna nawet przy odczycie?**
+W tym trybie `get` przesuwa wpis na koniec listy, czyli zmienia strukturę. Dwa równoczesne odczyty bez blokady mogłyby ją uszkodzić.
+
+**Pytanie: czy blokada nie spowalnia?**
+Trzymamy ją tylko na czas znalezienia wpisu. Kopiowanie i poprawianie TTL dzieje się poza nią. Wpływ zmierzymy w zadaniu 11.
+
+## 14. Co jest kluczem
+
+**Wybór:** nazwa, typ, klasa, obecność EDNS oraz flagi DO i CD.
+
+**Pytanie: czemu nie sama nazwa?**
+Ta sama nazwa ma różne odpowiedzi dla IPv4 i IPv6. Klient bez EDNS nie może z kolei dostać rekordu OPT, a klient z flagą DO oczekuje podpisów DNSSEC.
+
+## 15. Znane ograniczenie: równoczesne takie same pytania
+
+Dwa jednakowe zapytania, które przyjdą, zanim nadejdzie pierwsza odpowiedź, oba trafią do serwera nadrzędnego. Można je łączyć w jedno, ale przy jednym komputerze zysk jest mały, a kod trudniejszy.

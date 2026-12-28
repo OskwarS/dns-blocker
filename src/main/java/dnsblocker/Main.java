@@ -2,6 +2,7 @@ package dnsblocker;
 
 import dnsblocker.blocklist.Blocklist;
 import dnsblocker.blocklist.BlocklistLoader;
+import dnsblocker.cache.DnsCache;
 import dnsblocker.server.DnsServer;
 import dnsblocker.server.QueryHandler;
 import dnsblocker.upstream.NetworkUpstream;
@@ -10,10 +11,12 @@ import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.InstantSource;
 import java.util.List;
 
 public final class Main {
     private static final int DNS_PORT = 53;
+    private static final int CACHE_ENTRIES = 10_000;
     private static final Duration UPSTREAM_TIMEOUT = Duration.ofSeconds(2);
 
     private Main() {
@@ -50,8 +53,9 @@ public final class Main {
         System.out.println("Blokowane domeny: " + blocklist.blocked().size()
                 + ", wyjątki: " + blocklist.allowed().size());
 
+        DnsCache cache = new DnsCache(CACHE_ENTRIES, InstantSource.system());
         DnsServer server = new DnsServer(
-                new QueryHandler(blocklist, new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT)), listen);
+                new QueryHandler(blocklist, cache, new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT)), listen);
         try {
             server.start();
         } catch (IOException e) {

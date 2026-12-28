@@ -85,7 +85,7 @@ Windows ──UDP──> odbiór ──> wątek wirtualny
 - Odpowiedź blokująca: `0.0.0.0` dla A, `::` dla AAAA, pusta odpowiedź dla innych typów, TTL 60 s.
 
 ### Cache [propozycja]
-- Klucz: nazwa małymi literami, typ, klasa oraz flagi DO i CD.
+- Klucz: nazwa małymi literami, typ, klasa, obecność EDNS oraz flagi DO i CD.
 - Limit 10 000 wpisów; usuwamy najdawniej używane (LRU). Struktura: `LinkedHashMap` i jedna blokada. Pomiar pokaże, czy blokada przeszkadza.
 - Przy odczycie podmieniamy identyfikator i pytanie oraz zmniejszamy TTL o czas spędzony w cache. Rekord OPT pomijamy, bo jego pole TTL znaczy co innego.
 - Odpowiedzi „nie ma takiej domeny” przechowujemy według rekordu SOA. Błędów serwera nie zapisujemy.

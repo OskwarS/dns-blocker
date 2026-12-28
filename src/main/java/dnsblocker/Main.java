@@ -5,6 +5,7 @@ import dnsblocker.blocklist.BlocklistLoader;
 import dnsblocker.cache.DnsCache;
 import dnsblocker.server.DnsServer;
 import dnsblocker.server.QueryHandler;
+import dnsblocker.stats.Stats;
 import dnsblocker.upstream.NetworkUpstream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -55,8 +56,10 @@ public final class Main {
                 + ", wyjątki: " + blocklist.allowed().size());
 
         DnsCache cache = new DnsCache(CACHE_ENTRIES, InstantSource.system());
+        Stats stats = new Stats(InstantSource.system());
         DnsServer server = new DnsServer(
-                new QueryHandler(blocklist, cache, new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT)), listen, MAX_CONCURRENT);
+                new QueryHandler(blocklist, cache, new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT), stats),
+                listen, MAX_CONCURRENT);
         try {
             server.start();
         } catch (IOException e) {

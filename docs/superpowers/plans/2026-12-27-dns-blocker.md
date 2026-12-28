@@ -186,7 +186,7 @@ Przypadki, o których projekt nie mówi wprost, a które mogą zaboleć:
   - brak danych nie powoduje błędu
   - 16 wątków po 10 000 zapisów daje dokładnie 160 000
   - ranking pamięta najwyżej 10 000 różnych domen; nowe ponad limit są pomijane, a znane nadal liczone
-- [ ] **Kod:** `LongAdder` dla liczników i bufor cykliczny z krótką blokadą. Mediana i p99 dotyczą ostatnich 1000 zapytań i tak są podpisane w panelu.
+- [ ] **Kod:** liczniki, ranking i bufor cykliczny pod jedną krótką blokadą (zmiana względem pierwotnego `LongAdder`, uzasadnienie w decyzjach). Mediana i p99 dotyczą ostatnich 1000 zapytań i tak są podpisane w panelu.
 - [ ] **Decyzje:** `LongAdder` a `AtomicLong`; dlaczego p99, a nie średnia.
 
 ## Zadanie 8: Panel i wykrywanie szyfrowanego DNS

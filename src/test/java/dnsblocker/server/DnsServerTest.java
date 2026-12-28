@@ -11,6 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dnsblocker.blocklist.Blocklist;
 import dnsblocker.blocklist.HashDomainSet;
 import dnsblocker.cache.DnsCache;
+import dnsblocker.stats.Outcome;
+import dnsblocker.stats.QueryEntry;
+import dnsblocker.stats.Stats;
 import dnsblocker.testing.FakeUpstream;
 import dnsblocker.testing.FakeUpstream.Behavior;
 import dnsblocker.upstream.NetworkUpstream;
@@ -35,6 +38,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class DnsServerTest {
     private static final byte[] QUERY = bytes("1234 0100 0001 0000 0000 0000", EXAMPLE_COM, A_IN);
     private static final byte[] SERVFAIL = bytes("1234 8182 0001 0000 0000 0000", EXAMPLE_COM, A_IN);
+
+    private final Stats stats = new Stats(InstantSource.system());
 
     private static final Blocklist BLOCKLIST = new Blocklist(
             new HashDomainSet(Set.of("ads.example.com")), new HashDomainSet(Set.of()));
@@ -134,7 +139,7 @@ class DnsServerTest {
                 freePort = probe.getLocalPort();
             }
             InetSocketAddress free = new InetSocketAddress("127.0.0.1", freePort);
-            try (DnsServer server = new DnsServer(new QueryHandler(BLOCKLIST, newCache(), (query, parsed, tcp) -> query),
+            try (DnsServer server = new DnsServer(new QueryHandler(BLOCKLIST, newCache(), (query, parsed, tcp) -> query, stats),
                     List.of(free, (InetSocketAddress) taken.getLocalSocketAddress()), 1000)) {
                 assertThrows(BindException.class, server::start);
                 new DatagramSocket(free).close();
@@ -153,6 +158,26 @@ class DnsServerTest {
         }
     }
 
+    @Test
+    void recordsHowEachQueryWasAnswered() throws Exception {
+        try (FakeUpstream upstream = new FakeUpstream(Duration.ofMillis(20), Behavior.ANSWER,
+                Behavior.SILENT, Behavior.SILENT);
+                DnsServer server = start(upstream, 100, "127.0.0.1")) {
+            ask(server, QUERY);
+            ask(server, QUERY);
+            ask(server, queryForSubdomain(0));
+            ask(server, bytes("1234 0100 0001 0000 0000 0000", "03 616473", EXAMPLE_COM, A_IN));
+            ask(server, bytes("1234 0100 0002 0000 0000 0000")); // bez nazwy nie ma czego zapisać
+        }
+        List<QueryEntry> entries = stats.snapshot().recent().reversed();
+
+        assertEquals(List.of(Outcome.FORWARDED, Outcome.CACHE, Outcome.ERROR, Outcome.BLOCKED),
+                entries.stream().map(QueryEntry::outcome).toList());
+        assertEquals(List.of("example.com", "example.com", "aaaa.example.com", "ads.example.com"),
+                entries.stream().map(QueryEntry::domain).toList());
+        assertTrue(entries.getFirst().nanos() >= Duration.ofMillis(20).toNanos(), entries.toString());
+    }
+
     private static DnsCache newCache() {
         return new DnsCache(1000, InstantSource.system());
     }
@@ -162,9 +187,9 @@ class DnsServerTest {
                 EXAMPLE_COM, A_IN);
     }
 
-    private static DnsServer start(FakeUpstream upstream, int timeoutMillis, String address) throws IOException {
+    private DnsServer start(FakeUpstream upstream, int timeoutMillis, String address) throws IOException {
         DnsServer server = TestServers.start(new QueryHandler(BLOCKLIST, newCache(),
-                new NetworkUpstream(List.of(upstream.address()), Duration.ofMillis(timeoutMillis))),
+                new NetworkUpstream(List.of(upstream.address()), Duration.ofMillis(timeoutMillis)), stats),
                 address, 1000, Duration.ofSeconds(10));
         assertEquals(1, server.boundAddresses().size());
         return server;

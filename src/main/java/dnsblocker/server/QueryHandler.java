@@ -6,6 +6,8 @@ import dnsblocker.protocol.DnsParser;
 import dnsblocker.protocol.DnsQuery;
 import dnsblocker.protocol.MalformedPacketException;
 import dnsblocker.protocol.ResponseBuilder;
+import dnsblocker.stats.Outcome;
+import dnsblocker.stats.Stats;
 import dnsblocker.upstream.Upstream;
 import java.io.IOException;
 import java.util.Optional;
@@ -20,15 +22,18 @@ public final class QueryHandler {
     private final Blocklist blocklist;
     private final DnsCache cache;
     private final Upstream upstream;
+    private final Stats stats;
 
-    public QueryHandler(Blocklist blocklist, DnsCache cache, Upstream upstream) {
+    public QueryHandler(Blocklist blocklist, DnsCache cache, Upstream upstream, Stats stats) {
         this.blocklist = blocklist;
         this.cache = cache;
         this.upstream = upstream;
+        this.stats = stats;
     }
 
     /** Pusty wynik oznacza, że na ten pakiet nie wolno odpowiadać. */
     public Optional<byte[]> handle(byte[] packet, boolean tcp) {
+        long start = System.nanoTime();
         // Odpowiadanie na odpowiedzi (flaga QR) mogłoby zapętlić dwa serwery.
         if (packet.length < HEADER_LENGTH || (packet[2] & 0x80) != 0) {
             return Optional.empty();
@@ -39,30 +44,37 @@ public final class QueryHandler {
         } catch (MalformedPacketException e) {
             return Optional.of(ResponseBuilder.formatError(packet));
         }
-        byte[] response = respond(packet, query, tcp);
+        byte[] response = respond(packet, query, tcp, start);
         // Klient UDP przyjmie tylko tyle, ile zapowiedział; resztę odbierze po TCP.
         return Optional.of(!tcp && response.length > query.udpPayloadSize()
                 ? ResponseBuilder.truncated(response, query.questionEnd())
                 : response);
     }
 
-    private byte[] respond(byte[] packet, DnsQuery query, boolean tcp) {
+    private byte[] respond(byte[] packet, DnsQuery query, boolean tcp, long start) {
         if ((query.flags() & OPCODE_MASK) != 0) {
             return ResponseBuilder.error(packet, query, RCODE_NOT_IMPLEMENTED);
         }
         if (blocklist.isBlocked(query.question().name())) {
-            return ResponseBuilder.blocked(packet, query);
+            return counted(ResponseBuilder.blocked(packet, query), query, Outcome.BLOCKED, start);
         }
         Optional<byte[]> cached = cache.get(packet, query);
         if (cached.isPresent()) {
-            return cached.get();
+            return counted(cached.get(), query, Outcome.CACHE, start);
         }
         try {
             byte[] response = upstream.query(packet, query, tcp);
             cache.put(query, response);
-            return response;
+            return counted(response, query, Outcome.FORWARDED, start);
         } catch (IOException e) {
-            return ResponseBuilder.error(packet, query, RCODE_SERVER_FAILURE);
+            byte[] response = ResponseBuilder.error(packet, query, RCODE_SERVER_FAILURE);
+            return counted(response, query, Outcome.ERROR, start);
         }
+    }
+
+    private byte[] counted(byte[] response, DnsQuery query, Outcome outcome, long start) {
+        // nanoTime, a nie zegar systemowy, bo tamten można przestawić w trakcie pomiaru.
+        stats.record(query.question().name(), query.question().type(), outcome, System.nanoTime() - start);
+        return response;
     }
 }

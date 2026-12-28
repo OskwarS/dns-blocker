@@ -156,3 +156,32 @@ Tani jest wątek, ale nie to, czego używa: każde zapytanie do serwera nadrzęd
 Klient może trzymać otwarte połączenie i nic nie pisać. Zajmowałby wtedy miejsce za darmo. Bezczynne połączenie zamykamy po 10 s.
 
 **Ograniczenie:** samych otwartych połączeń TCP nie limitujemy. Nasłuchujemy tylko na tym komputerze, więc mógłby to wykorzystać jedynie program już na nim działający.
+
+## 18. Jedna blokada na całe statystyki
+
+**Wybór:** liczniki, ranking i historia zmieniają się razem, pod jednym `ReentrantLock`. Odczyt kopiuje dane pod blokadą, a sortuje już poza nią.
+
+**Odrzucone:** `LongAdder` dla liczników, choć tak zakładał plan. Jest szybszy, gdy wiele wątków tylko zwiększa licznik. U nas każdy zapis i tak bierze blokadę dla historii, więc nic by nie przyspieszył. Panel mógłby za to pokazać liczbę zapytań niepasującą do rankingu.
+
+**Pytanie: gdzie więc używacie `LongAdder`?**
+Przy liczbie odrzuconych zapytań w `DnsServer`. To osobny licznik, który nie musi się z niczym zgadzać.
+
+## 19. Bufor cykliczny
+
+**Wybór:** tablica na 1000 wpisów. Wpis numer `n` trafia na pozycję `n % 1000`, więc nowy nadpisuje najstarszy.
+
+**Odrzucone:** lista z usuwaniem pierwszego elementu. W `ArrayList` każde usunięcie przesuwa wszystkie pozostałe.
+
+**Pytanie: ile pamięci zajmą statystyki po tygodniu?**
+Tyle samo co po godzinie dużego ruchu. Historia ma 1000 wpisów, a ranking najwyżej 10 000 domen.
+
+## 20. Mediana i p99 zamiast średniej
+
+**Wybór:** mediana i 99. percentyl z ostatnich 1000 zapytań. P99 = 80 ms znaczy, że 99% zapytań trwało najwyżej 80 ms.
+
+**Odrzucone:** średnia. Przy 98 odpowiedziach po 1 ms i dwóch po 2000 ms wynosi 41 ms, choć żadne zapytanie tyle nie trwało. Mediana pokazuje typowe 1 ms, a p99 ujawnia te 2000 ms.
+
+**Pytanie: czemu nie z całej historii?**
+Trzeba by pamiętać wszystkie czasy albo przyjąć przybliżenie, np. histogram. Ostatnie 1000 mówi też więcej o tym, co dzieje się teraz.
+
+**Ograniczenie:** mierzymy przygotowanie odpowiedzi, bez czasu w kolejce gniazda i samej wysyłki. Pełny czas widziany przez klienta zmierzymy w zadaniu 11.

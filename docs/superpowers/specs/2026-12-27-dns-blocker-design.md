@@ -80,6 +80,7 @@ Windows ──UDP──> odbiór ──> wątek wirtualny
 - Domyślna lista: StevenBlack/hosts; adres można zmienić. Obsługujemy format `hosts` i jedną domenę w linii.
 - Lista jest pobierana **przed** zmianą DNS i zapisywana na dysku. Gdy pobranie się nie uda, używamy poprzedniej kopii; bez żadnej kopii program nie startuje.
 - `HashSet` po wczytaniu się nie zmienia, więc wiele wątków czyta go bez blokad. Sprawdzamy nazwę i kolejne domeny nadrzędne: `a.ads.example.com`, `ads.example.com`, `example.com`, `com`.
+- Kopię młodszą niż 24 godziny używamy bez pobierania, żeby nie zużywać transferu z telefonu. Każdy adres listy ma osobną kopię.
 - Własny plik wyjątków ma pierwszeństwo przed listą.
 - Odpowiedź blokująca: `0.0.0.0` dla A, `::` dla AAAA, pusta odpowiedź dla innych typów, TTL 60 s.
 

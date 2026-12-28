@@ -1,10 +1,14 @@
 package dnsblocker;
 
+import dnsblocker.blocklist.Blocklist;
+import dnsblocker.blocklist.BlocklistLoader;
 import dnsblocker.server.DnsServer;
 import dnsblocker.server.QueryHandler;
 import dnsblocker.upstream.NetworkUpstream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 
@@ -34,7 +38,20 @@ public final class Main {
                 new InetSocketAddress("127.0.0.1", options.port()),
                 new InetSocketAddress("::1", options.port()));
 
-        DnsServer server = new DnsServer(new QueryHandler(new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT)), listen);
+        Path dataDir = Path.of(System.getProperty("dnsblocker.data", "data"));
+        Blocklist blocklist;
+        try (HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()) {
+            blocklist = new BlocklistLoader(client, dataDir).load(options.list(), dataDir.resolve("allow.txt"));
+        } catch (IOException e) {
+            System.err.println(e.getMessage());
+            System.exit(1);
+            return;
+        }
+        System.out.println("Blokowane domeny: " + blocklist.blocked().size()
+                + ", wyjątki: " + blocklist.allowed().size());
+
+        DnsServer server = new DnsServer(
+                new QueryHandler(blocklist, new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT)), listen);
         try {
             server.start();
         } catch (IOException e) {

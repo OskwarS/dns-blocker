@@ -1,13 +1,16 @@
 package dnsblocker;
 
 import java.net.InetAddress;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Ustawienia z wiersza poleceń. */
-public record Options(int port, List<InetAddress> upstreams) {
+public record Options(int port, List<InetAddress> upstreams, URI list) {
     public static final String USAGE =
-            "Użycie: dns-blocker start --no-system-dns --upstream ADRES_IP [--upstream ADRES_IP] [--port PORT]";
+            "Użycie: dns-blocker start --no-system-dns --upstream ADRES_IP [--upstream ADRES_IP] [--port PORT] [--list ADRES_URL]";
+    public static final URI DEFAULT_LIST =
+            URI.create("https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts");
     private static final int DNS_PORT = 53;
 
     public static Options parse(String... args) {
@@ -15,6 +18,7 @@ public record Options(int port, List<InetAddress> upstreams) {
             throw new IllegalArgumentException("Podaj polecenie start");
         }
         int port = DNS_PORT;
+        URI list = DEFAULT_LIST;
         boolean noSystemDns = false;
         List<InetAddress> upstreams = new ArrayList<>();
         for (int i = 1; i < args.length; i++) {
@@ -23,6 +27,7 @@ public record Options(int port, List<InetAddress> upstreams) {
                 case "--port" -> port = parsePort(valueAfter(args, i++));
                 // ofLiteral przyjmuje tylko adres IP. Nazwę trzeba by zamienić przez DNS, którym sami jesteśmy.
                 case "--upstream" -> upstreams.add(InetAddress.ofLiteral(valueAfter(args, i++)));
+                case "--list" -> list = parseHttpUrl(valueAfter(args, i++));
                 default -> throw new IllegalArgumentException("Nieznana opcja: " + args[i]);
             }
         }
@@ -32,7 +37,7 @@ public record Options(int port, List<InetAddress> upstreams) {
         if (upstreams.isEmpty()) {
             throw new IllegalArgumentException("Podaj serwer nadrzędny: --upstream ADRES_IP");
         }
-        return new Options(port, List.copyOf(upstreams));
+        return new Options(port, List.copyOf(upstreams), list);
     }
 
     private static String valueAfter(String[] args, int index) {
@@ -40,6 +45,14 @@ public record Options(int port, List<InetAddress> upstreams) {
             throw new IllegalArgumentException("Brak wartości po " + args[index]);
         }
         return args[index + 1];
+    }
+
+    private static URI parseHttpUrl(String text) {
+        URI url = URI.create(text);
+        if (url.getHost() == null || !("https".equals(url.getScheme()) || "http".equals(url.getScheme()))) {
+            throw new IllegalArgumentException("Lista musi mieć adres http lub https: " + text);
+        }
+        return url;
     }
 
     private static int parsePort(String text) {

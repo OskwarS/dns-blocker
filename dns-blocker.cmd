@@ -12,4 +12,4 @@ if not exist "%~dp0target\dns-blocker.jar" (
   echo Najpierw zbuduj program: mvnw.cmd package 1>&2
   exit /b 1
 )
-"%JAVA_EXE%" -jar "%~dp0target\dns-blocker.jar" %*
+"%JAVA_EXE%" "-Ddnsblocker.data=%~dp0data" -jar "%~dp0target\dns-blocker.jar" %*

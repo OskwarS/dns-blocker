@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dnsblocker.blocklist.Blocklist;
+import dnsblocker.blocklist.HashDomainSet;
 import dnsblocker.testing.FakeUpstream;
 import dnsblocker.testing.FakeUpstream.Behavior;
 import dnsblocker.upstream.NetworkUpstream;
@@ -21,6 +23,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,21 @@ import org.junit.jupiter.params.provider.ValueSource;
 class DnsServerTest {
     private static final byte[] QUERY = bytes("1234 0100 0001 0000 0000 0000", EXAMPLE_COM, A_IN);
     private static final byte[] SERVFAIL = bytes("1234 8182 0001 0000 0000 0000", EXAMPLE_COM, A_IN);
+
+    private static final Blocklist BLOCKLIST = new Blocklist(
+            new HashDomainSet(Set.of("ads.example.com")), new HashDomainSet(Set.of()));
+
+    @Test
+    void answersBlockedDomainWithoutAskingUpstream() throws Exception {
+        String adsExampleCom = "03 616473 " + EXAMPLE_COM;
+        try (FakeUpstream upstream = new FakeUpstream(); DnsServer server = start(upstream, 1000, "127.0.0.1")) {
+            assertArrayEquals(
+                    bytes("1234 8180 0001 0001 0000 0000", adsExampleCom, A_IN,
+                            "c00c 0001 0001 0000003c 0004 00000000"),
+                    ask(server, bytes("1234 0100 0001 0000 0000 0000", adsExampleCom, A_IN)));
+            assertTrue(upstream.receivedIds().isEmpty());
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"127.0.0.1", "::1"})
@@ -112,7 +130,7 @@ class DnsServerTest {
                 freePort = probe.getLocalPort();
             }
             InetSocketAddress free = new InetSocketAddress("127.0.0.1", freePort);
-            try (DnsServer server = new DnsServer(new QueryHandler((query, parsed) -> query),
+            try (DnsServer server = new DnsServer(new QueryHandler(BLOCKLIST, (query, parsed) -> query),
                     List.of(free, (InetSocketAddress) taken.getLocalSocketAddress()))) {
                 assertThrows(BindException.class, server::start);
                 new DatagramSocket(free).close();
@@ -121,7 +139,7 @@ class DnsServerTest {
     }
 
     private static DnsServer start(FakeUpstream upstream, int timeoutMillis, String address) throws IOException {
-        QueryHandler handler = new QueryHandler(
+        QueryHandler handler = new QueryHandler(BLOCKLIST,
                 new NetworkUpstream(List.of(upstream.address()), Duration.ofMillis(timeoutMillis)));
         DnsServer server = new DnsServer(handler, List.of(new InetSocketAddress(address, 0)));
         server.start();

@@ -1,5 +1,6 @@
 package dnsblocker.server;
 
+import dnsblocker.blocklist.Blocklist;
 import dnsblocker.protocol.DnsParser;
 import dnsblocker.protocol.DnsQuery;
 import dnsblocker.protocol.MalformedPacketException;
@@ -15,9 +16,11 @@ public final class QueryHandler {
     private static final int RCODE_SERVER_FAILURE = 2;
     private static final int RCODE_NOT_IMPLEMENTED = 4;
 
+    private final Blocklist blocklist;
     private final Upstream upstream;
 
-    public QueryHandler(Upstream upstream) {
+    public QueryHandler(Blocklist blocklist, Upstream upstream) {
+        this.blocklist = blocklist;
         this.upstream = upstream;
     }
 
@@ -35,6 +38,9 @@ public final class QueryHandler {
         }
         if ((query.flags() & OPCODE_MASK) != 0) {
             return Optional.of(ResponseBuilder.error(packet, query, RCODE_NOT_IMPLEMENTED));
+        }
+        if (blocklist.isBlocked(query.question().name())) {
+            return Optional.of(ResponseBuilder.blocked(packet, query));
         }
         try {
             return Optional.of(upstream.query(packet, query));

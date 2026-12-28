@@ -74,3 +74,30 @@ Pomijamy go i czekamy dalej, ale limit 2 s liczy się dla całej próby. Śmieci
 
 **Pytanie: co by się stało bez kopii?**
 Następny pakiet nadpisałby bufor, gdy poprzedni wątek jeszcze go czyta. Klient dostałby czasem odpowiedź na cudze pytanie, i to tylko pod obciążeniem.
+
+## 9. HashSet i sprawdzanie domen nadrzędnych
+
+**Wybór:** domeny leżą w `HashSet`. Dla `a.ads.example.com` sprawdzamy kolejno `a.ads.example.com`, `ads.example.com`, `example.com` i `com`.
+
+**Odrzucone:** przeglądanie całej listy, bo czas rósłby razem z nią. Sprawdzanie końcówki tekstu (`endsWith`), bo `badads.example.com` też kończy się na `ads.example.com`, a to inna domena. Drzewo (trie) porównamy z `HashSet` w zadaniu 11.
+
+**Pytanie: jak rośnie czas przy większej liście?**
+Liczba kroków zależy od liczby części nazwy, zwykle 2–5, a nie od rozmiaru listy. Większy zbiór może jednak gorzej mieścić się w pamięci podręcznej procesora, dlatego to zmierzymy.
+
+## 10. Zbiór bez blokad
+
+**Wybór:** zbiór wypełniamy przed startem serwera i nigdy później nie zmieniamy. Pole jest `final`.
+
+**Odrzucone:** `ConcurrentHashMap`. Jest potrzebny, gdy ktoś zapisuje podczas odczytu, a u nas nikt nie zapisuje.
+
+**Pytanie: czy zwykły `HashSet` jest bezpieczny dla wielu wątków?**
+Do samego odczytu tak, jeśli wątki dostały go już w pełni zbudowanego. Gwarantuje to pole `final` ustawione w konstruktorze.
+
+## 11. Nieufność wobec pobranej listy
+
+**Wybór:** plik zastępuje poprzednią kopię dopiero, gdy ma co najmniej 1000 domen. Zapisujemy go obok i podmieniamy gotowy.
+
+**Odrzucone:** zaufanie kodowi 200. Sieć z logowaniem potrafi zwrócić z tym kodem stronę HTML zamiast listy.
+
+**Pytanie: czemu limit czasu obejmuje całe pobieranie?**
+Serwer może zacząć odpowiadać i zamilknąć. Bez takiego limitu bloker czekałby przy starcie bez końca.

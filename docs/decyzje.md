@@ -302,6 +302,8 @@ Czytamy je przed zmianą. Adresów pętli zwrotnej nie przyjmujemy, bo bloker py
 | zamknięcie okna krzyżykiem | nie | `restore` |
 | zabicie procesu | nie | ponowny `start` |
 
+Próbę z Ctrl+C powtórzyliśmy po poprawkach z recenzji (punkt 36): DNS wrócił, a program skończył się po 1,6 s. Prób z krzyżykiem i zabiciem procesu nie powtarzaliśmy.
+
 **Pytanie: czemu shutdown hook nie wystarczy?**
 Zabity proces nie wykonuje już żadnego kodu. Po zamknięciu okna program znika prawie od razu: w próbach recenzenta hook nie zdążył nic zapisać, a my musielibyśmy jeszcze uruchomić PowerShell. Wyłączenia Windows w trakcie pracy nie sprawdzaliśmy, ale trzeba się spodziewać tego samego. Dlatego poprawność opiera się na pliku zapisanym przed zmianą, a hook jest tylko wygodą.
 

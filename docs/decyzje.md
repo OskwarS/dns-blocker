@@ -79,10 +79,10 @@ Następny pakiet nadpisałby bufor, gdy poprzedni wątek jeszcze go czyta. Klien
 
 **Wybór:** domeny leżą w `HashSet`. Dla `a.ads.example.com` sprawdzamy kolejno `a.ads.example.com`, `ads.example.com`, `example.com` i `com`.
 
-**Odrzucone:** przeglądanie całej listy, bo czas rósłby razem z nią. Sprawdzanie końcówki tekstu (`endsWith`), bo `badads.example.com` też kończy się na `ads.example.com`, a to inna domena. Drzewo (trie) porównamy z `HashSet` w zadaniu 11.
+**Odrzucone:** przeglądanie całej listy, bo czas rósłby razem z nią. Sprawdzanie końcówki tekstu (`endsWith`), bo `badads.example.com` też kończy się na `ads.example.com`, a to inna domena. Drzewo (trie) porównuje punkt 33.
 
 **Pytanie: jak rośnie czas przy większej liście?**
-Liczba kroków zależy od liczby części nazwy, zwykle 2–5, a nie od rozmiaru listy. Większy zbiór może jednak gorzej mieścić się w pamięci podręcznej procesora, dlatego to zmierzymy.
+Liczba kroków zależy od liczby części nazwy, zwykle 2–5, a nie od rozmiaru listy. Czas i tak trochę rośnie, prawdopodobnie dlatego, że większy zbiór gorzej mieści się w pamięci podręcznej procesora. Liczby są w [pomiary.md](pomiary.md).
 
 ## 10. Zbiór bez blokad
 
@@ -121,7 +121,7 @@ Tak, na czas podany w rekordzie SOA (RFC 2308). Błędów serwera nie zapisujemy
 W tym trybie `get` przesuwa wpis na koniec listy, czyli zmienia strukturę. Dwa równoczesne odczyty bez blokady mogłyby ją uszkodzić.
 
 **Pytanie: czy blokada nie spowalnia?**
-Trzymamy ją tylko na czas znalezienia wpisu. Kopiowanie i poprawianie TTL dzieje się poza nią. Wpływ zmierzymy w zadaniu 11.
+Trzymamy ją tylko na czas znalezienia wpisu. Kopiowanie i poprawianie TTL dzieje się poza nią. Wpływ pokazuje punkt 35.
 
 ## 14. Co jest kluczem
 
@@ -184,7 +184,7 @@ Tyle samo co po godzinie dużego ruchu. Historia ma 1000 wpisów, a ranking najw
 **Pytanie: czemu nie z całej historii?**
 Trzeba by pamiętać wszystkie czasy albo przyjąć przybliżenie, np. histogram. Ostatnie 1000 mówi też więcej o tym, co dzieje się teraz.
 
-**Ograniczenie:** mierzymy przygotowanie odpowiedzi, bez czasu w kolejce gniazda i samej wysyłki. Pełny czas widziany przez klienta zmierzymy w zadaniu 11.
+**Ograniczenie:** mierzymy przygotowanie odpowiedzi, bez czasu w kolejce gniazda i samej wysyłki. Czas widziany przez klienta jest w [pomiary.md](pomiary.md).
 
 ## 21. Panel bez biblioteki i bez WebSocket
 

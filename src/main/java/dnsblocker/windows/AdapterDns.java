@@ -1,5 +1,6 @@
 package dnsblocker.windows;
 
+import java.net.InetAddress;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -34,8 +35,14 @@ public record AdapterDns(
 
     /** Fałsz dla kart, które mają tylko puste adresy domyślne Windows. */
     public boolean hasRealServer() {
+        return !realServers().isEmpty();
+    }
+
+    /** Używane serwery bez pustych adresów domyślnych, najpierw IPv4. */
+    public List<String> realServers() {
         return Stream.concat(effectiveV4.stream(), effectiveV6.stream())
-                .anyMatch(server -> !WINDOWS_PLACEHOLDERS.contains(server));
+                .filter(server -> !WINDOWS_PLACEHOLDERS.contains(server))
+                .toList();
     }
 
     /** Czy choć jeden ręcznie wpisany serwer to ten komputer. */
@@ -44,7 +51,13 @@ public record AdapterDns(
                 .anyMatch(server -> server.startsWith("127.") || server.equals("::1"));
     }
 
+    /** Porównuje adresy, a nie ich zapis, bo Windows może np. skrócić adres IPv6. */
     public boolean hasSameManualServers(AdapterDns other) {
-        return manualV4.equals(other.manualV4) && manualV6.equals(other.manualV6);
+        return addresses(manualV4).equals(addresses(other.manualV4))
+                && addresses(manualV6).equals(addresses(other.manualV6));
+    }
+
+    private static List<InetAddress> addresses(List<String> servers) {
+        return servers.stream().map(InetAddress::ofLiteral).toList();
     }
 }

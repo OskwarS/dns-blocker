@@ -10,22 +10,23 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Udaje Windows: pamięta ustawienia kart i psuje się na życzenie. */
-final class FakeSystemDns implements SystemDns {
-    interface Hook {
+public final class FakeSystemDns implements SystemDns {
+    public interface Hook {
         void run() throws IOException;
     }
 
-    final Map<String, AdapterDns> adapters = new LinkedHashMap<>();
-    final Set<String> disconnected = new HashSet<>();
-    final Set<String> failingChange = new HashSet<>();
-    final Set<String> failingRestore = new HashSet<>();
+    public final Map<String, AdapterDns> adapters = new LinkedHashMap<>();
+    public final Set<String> disconnected = new HashSet<>();
+    public final Set<String> failingChange = new HashSet<>();
+    public final Set<String> failingRestore = new HashSet<>();
     /** Karty, dla których system zgłasza sukces, ale niczego nie zmienia. */
-    final Set<String> ignoringRestore = new HashSet<>();
-    final List<String> operations = new ArrayList<>();
-    boolean failingFlush;
-    Hook beforeChange = () -> { };
+    public final Set<String> ignoringRestore = new HashSet<>();
+    public final List<String> operations = new ArrayList<>();
+    public boolean failingFlush;
+    public Hook beforeChange = () -> { };
+    public Hook beforeRestore = () -> { };
 
-    FakeSystemDns(AdapterDns... adapters) {
+    public FakeSystemDns(AdapterDns... adapters) {
         for (AdapterDns adapter : adapters) {
             this.adapters.put(adapter.id(), adapter);
         }
@@ -55,6 +56,7 @@ final class FakeSystemDns implements SystemDns {
 
     @Override
     public void restore(AdapterDns original) throws IOException {
+        beforeRestore.run();
         operations.add("przywrócenie " + original.id());
         if (failingRestore.contains(original.id())) {
             throw new IOException("odmowa przywrócenia " + original.id());
@@ -72,7 +74,7 @@ final class FakeSystemDns implements SystemDns {
         }
     }
 
-    void setManual(String id, List<String> v4, List<String> v6) {
+    public void setManual(String id, List<String> v4, List<String> v6) {
         AdapterDns old = adapters.get(id);
         adapters.put(id, new AdapterDns(id, old.name(), v4, v6, old.effectiveV4(), old.effectiveV6()));
     }

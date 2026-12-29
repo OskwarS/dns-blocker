@@ -259,3 +259,31 @@ Z życia: internet z telefonu przez USB to osobna karta, która znika po odłąc
 
 **Pytanie: co, jeśli użytkownik sam zmieni DNS w trakcie działania?**
 Szanujemy to. Przywracamy tylko karty, które nadal wskazują na bloker.
+
+## 29. PowerShell zamiast wywołań systemu wprost
+
+**Wybór:** zmiany robi `Set-DnsClientServerAddress`, a pojedynczą kartę czytamy przez `reg.exe`.
+
+**Odrzucone:** wywołania funkcji Windows przez Foreign Function & Memory API. Byłyby szybsze, ale to dużo trudnego kodu dla czegoś, co dzieje się dwa razy na uruchomienie.
+
+**Pytanie: skąd wiadomo, czy DNS był ustawiony ręcznie, czy automatycznie?**
+Zwykłe polecenie pokazuje tylko używane adresy. W rejestrze są osobno `NameServer` (wpisane ręcznie) i `DhcpNameServer` (z sieci). Pomylenie ich na stałe wpisałoby do karty adres DNS jednej sieci i w innej internet by nie działał.
+
+## 30. Polecenia uruchamiane jako administrator
+
+**Pytanie: jak bronisz się przed wstrzyknięciem polecenia?**
+Plik stanu może zmienić zwykły program, a my działamy z wyższymi uprawnieniami. Dlatego identyfikator karty musi być poprawnym GUID, a serwer poprawnym adresem IP. Nazwa karty nigdy nie trafia do polecenia. Programy systemu wywołujemy pełną ścieżką.
+
+**Ograniczenie:** kto może podmienić plik `.jar`, ten i tak uruchomi swój kod. Pełna ochrona wymagałaby instalacji w folderze dostępnym tylko dla administratora.
+
+## 31. DNS zmieniamy na końcu, a przywracamy na początku
+
+**Wybór:** kolejność startu to: naprawa po awarii, lista, porty, próbne zapytanie, zmiana DNS. Zamykanie zaczyna się od przywrócenia DNS.
+
+**Pytanie: po co próbne zapytanie?**
+Otwarty port nie znaczy, że serwer nadrzędny odpowiada. Pytamy o `example.com` przez własny serwer, po IPv4 i IPv6. Bez poprawnej odpowiedzi Windows zostaje przy starych ustawieniach.
+
+**Pytanie: skąd serwery nadrzędne, skoro Windows będzie pytał nas?**
+Czytamy je przed zmianą. Adresów pętli zwrotnej nie przyjmujemy, bo bloker pytałby sam siebie bez końca.
+
+**Ograniczenie:** po przejściu do innej sieci w trakcie działania bloker nadal pyta serwery z chwili startu. Trzeba go uruchomić ponownie.

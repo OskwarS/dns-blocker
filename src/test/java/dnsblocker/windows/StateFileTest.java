@@ -75,4 +75,13 @@ class StateFileTest {
         assertTrue(e.getMessage().contains("uszkodzony"), e.getMessage());
         assertTrue(Files.exists(path));
     }
+
+    @Test
+    void comparesAddressesByValueNotByText() {
+        AdapterDns upperCase = new AdapterDns("a", "a", List.of(), List.of("2001:DB8:0::1"), List.of(), List.of());
+        AdapterDns shortened = new AdapterDns("a", "a", List.of(), List.of("2001:db8::1"), List.of(), List.of());
+
+        assertTrue(upperCase.hasSameManualServers(shortened));
+        assertFalse(upperCase.hasSameManualServers(AUTOMATIC));
+    }
 }

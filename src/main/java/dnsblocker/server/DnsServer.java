@@ -34,14 +34,26 @@ public final class DnsServer implements AutoCloseable {
     private final LongAdder dropped = new LongAdder();
     private final List<DatagramSocket> udpSockets = new ArrayList<>();
     private final List<ServerSocket> tcpSockets = new ArrayList<>();
-    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+    private final ExecutorService workers;
 
     /** @param maxConcurrent ile zapytań, łącznie z UDP i TCP, może być obsługiwanych naraz */
     public DnsServer(QueryHandler handler, List<InetSocketAddress> addresses, int maxConcurrent) {
         this(handler, addresses, maxConcurrent, Duration.ofSeconds(10));
     }
 
+    /** Pozwala porównać wątki wirtualne ze zwykłą pulą. Serwer przejmuje workers i sam je zamknie. */
+    public DnsServer(QueryHandler handler, List<InetSocketAddress> addresses, int maxConcurrent,
+            ExecutorService workers) {
+        this(handler, addresses, maxConcurrent, Duration.ofSeconds(10), workers);
+    }
+
     DnsServer(QueryHandler handler, List<InetSocketAddress> addresses, int maxConcurrent, Duration tcpIdleLimit) {
+        this(handler, addresses, maxConcurrent, tcpIdleLimit, Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    private DnsServer(QueryHandler handler, List<InetSocketAddress> addresses, int maxConcurrent,
+            Duration tcpIdleLimit, ExecutorService workers) {
+        this.workers = workers;
         this.handler = handler;
         this.addresses = List.copyOf(addresses);
         this.freeSlots = new Semaphore(maxConcurrent);

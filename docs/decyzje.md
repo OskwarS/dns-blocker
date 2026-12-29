@@ -214,6 +214,8 @@ Może zawierać dowolne bajty, także `<script>`. Dlatego wstawiamy ją przez `t
 **Pytanie: czemu token jest za każdym razem inny?**
 Stałą nazwę przeglądarka lub Windows mogłyby mieć w cache. Zapytanie by wtedy nie wyszło i wynik byłby fałszywy.
 
+**Sprawdzone na żywo:** przeglądarka wbudowana w aplikację Claude; w Edge blokowanie potwierdził autor.
+
 **Ograniczenie:** wynik dotyczy tylko przeglądarki, w której otwarto panel. Bloker wykrywa obejście, ale go nie uniemożliwia.
 
 ## 24. Najpierw zapis, potem zmiana
@@ -302,3 +304,28 @@ Czytamy je przed zmianą. Adresów pętli zwrotnej nie przyjmujemy, bo bloker py
 Zabity proces nie wykonuje już żadnego kodu. Po zamknięciu okna Windows daje programowi tylko krótki czas, a my musimy w nim uruchomić PowerShell. Dlatego poprawność opiera się na pliku zapisanym przed zmianą, a hook jest tylko wygodą.
 
 **Odrzucone:** osobny proces-strażnik, który przywracałby DNS po śmierci blokera. Jego też można zabić, więc plik i tak byłby potrzebny.
+
+## 33. HashSet mimo szybszego trie
+
+**Wybór:** zostajemy przy `HashSet`, choć w części pomiarów trie wygrywa. Liczby są w [pomiary.md](pomiary.md).
+
+**Pytanie: skoro trie jest szybsze dla większości zapytań, czemu go nie używasz?**
+Przy 100 tys. domen różnica to kilkanaście nanosekund z około 54 tysięcy na całe zapytanie, czyli niezauważalna. HashSet zajmuje mniej pamięci i ma kilka linii kodu. Przy milionie domen albo wyszukiwaniu bez sieci wróciłbym do tej decyzji.
+
+**Pytanie: na co trzeba uważać w takim pomiarze?**
+`String` zapamiętuje swój hash. Powtarzanie tych samych obiektów dałoby HashSet darmowe liczenie, więc pomiar za każdym razem tworzy nową nazwę, tak jak serwer.
+
+## 34. Wątki wirtualne nie są szybsze
+
+**Pytanie: co dają wątki wirtualne, skoro pula 200 wątków ma ten sam wynik?**
+Nie przyspieszają pojedynczego zapytania. Wątek czekający na sieć jest tani, więc nie trzeba dobierać rozmiaru puli. Pula 50 wątków ograniczyła serwer do około 1000 zapytań na sekundę, a przy innym opóźnieniu ten limit byłby inny.
+
+**Pytanie: czy w takim razie nie potrzeba żadnego limitu?**
+Potrzeba, dlatego jest `Semaphore` na 1000 zapytań. Chroni pamięć i gniazda, a nie liczbę wątków.
+
+## 35. Jedna blokada w cache zostaje
+
+**Wybór:** `LinkedHashMap` z jedną blokadą.
+
+**Pytanie: pomiar pokazał, że blokada spowalnia. Czemu jej nie usuniesz?**
+Cache z blokadą wytrzymuje około 3,9 mln odczytów na sekundę, a cały serwer około 66 tysięcy zapytań. Przyspieszanie cache nic by nie zmieniło. Gdyby stał się wąskim gardłem, podzieliłbym go na kilka części z osobnymi blokadami.

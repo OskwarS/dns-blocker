@@ -16,10 +16,11 @@ import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Queue;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Fałszywy serwer nadrzędny: na każde pytanie odpowiada adresem 1.2.3.4 albo psuje odpowiedź na życzenie. */
@@ -32,7 +33,7 @@ public final class FakeUpstream implements AutoCloseable {
     private final ServerSocket tcpSocket;
     private final Queue<Behavior> script;
     private final Duration delay;
-    private final List<Integer> receivedIds = new CopyOnWriteArrayList<>();
+    private final List<Integer> receivedIds = Collections.synchronizedList(new ArrayList<>());
     private final AtomicInteger tcpQueries = new AtomicInteger();
     private volatile int recordsPerAnswer = 1;
 

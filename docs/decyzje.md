@@ -215,3 +215,47 @@ Może zawierać dowolne bajty, także `<script>`. Dlatego wstawiamy ją przez `t
 Stałą nazwę przeglądarka lub Windows mogłyby mieć w cache. Zapytanie by wtedy nie wyszło i wynik byłby fałszywy.
 
 **Ograniczenie:** wynik dotyczy tylko przeglądarki, w której otwarto panel. Bloker wykrywa obejście, ale go nie uniemożliwia.
+
+## 24. Najpierw zapis, potem zmiana
+
+**Wybór:** stare ustawienia DNS trafiają na dysk, zanim zmienimy pierwszą kartę. Plik usuwamy dopiero po sprawdzeniu, że przywrócenie się udało.
+
+**Odrzucone:** trzymanie ich tylko w pamięci. Po zabiciu procesu albo zaniku prądu nie byłoby wiadomo, co przywrócić. Tę samą zasadę stosują bazy danych (write-ahead log).
+
+**Pytanie: czemu nie wystarczy sprzątanie przy Ctrl+C?**
+Zabity proces nie wykona już żadnego kodu. Sprzątanie to wygodna droga, a plik to zabezpieczenie.
+
+**Pytanie: po co `force(true)`?**
+System może trzymać zapis w pamięci jeszcze przez jakiś czas. Po zaniku prądu zmiana DNS mogłaby przetrwać, a plik ze starymi ustawieniami nie.
+
+## 25. Brak zapasowego serwera DNS
+
+**Wybór:** karta dostaje tylko `127.0.0.1` i `::1`.
+
+**Odrzucone:** dopisanie np. `8.8.8.8` jako drugiego serwera. Windows mógłby z niego skorzystać także wtedy, gdy bloker działa, i część reklam by wróciła. Ceną jest brak nazw po zabiciu procesu, aż do przywrócenia.
+
+## 26. Blokada pliku zamiast pliku z numerem procesu
+
+**Wybór:** działający bloker trzyma blokadę pliku (`FileLock`). Drugi jej nie dostanie i odmówi startu.
+
+**Odrzucone:** plik z numerem procesu. Po awarii zostaje na dysku, a Windows może nadać ten sam numer innemu programowi.
+
+**Pytanie: czemu drugi egzemplarz jest groźny?**
+Zobaczyłby plik stanu, uznał go za ślad awarii i przywrócił DNS pod działającym blokerem. Blokadę system zwalnia sam, gdy proces się kończy, także zabity.
+
+## 27. Ctrl+C w trakcie startu
+
+**Wybór:** metody `synchronized` i flaga `closed`.
+
+**Pytanie: co mogłoby pójść źle?**
+Sprzątanie działa w osobnym wątku. Mogłoby się skończyć, zanim główny wątek zmieni DNS, i wtedy komputer zostałby z ustawieniami wskazującymi na wyłączony program. Teraz sprzątanie czeka na trwającą zmianę, a późniejszą blokuje.
+
+## 28. Karta odłączona w trakcie pracy
+
+**Wybór:** karty rozpoznajemy po identyfikatorze i przywracamy je także wtedy, gdy są odłączone. Jeśli się nie uda, plik stanu pamięta tylko te karty.
+
+**Pytanie: skąd ten przypadek?**
+Z życia: internet z telefonu przez USB to osobna karta, która znika po odłączeniu kabla. Windows pamięta jej ustawienia, więc bez przywrócenia wróciłaby później z `127.0.0.1` i bez internetu.
+
+**Pytanie: co, jeśli użytkownik sam zmieni DNS w trakcie działania?**
+Szanujemy to. Przywracamy tylko karty, które nadal wskazują na bloker.

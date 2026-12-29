@@ -78,10 +78,10 @@ public final class DnsSwitcher implements AutoCloseable {
             for (AdapterDns adapter : adapters) {
                 dns.useLoopback(adapter);
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             try {
-                restore();
-            } catch (IOException restoreFailure) {
+                restoreSaved(true);
+            } catch (IOException | RuntimeException restoreFailure) {
                 e.addSuppressed(restoreFailure);
             }
             throw e;
@@ -96,43 +96,80 @@ public final class DnsSwitcher implements AutoCloseable {
      * @throws IOException gdy choć jedna karta się nie udała; plik pamięta wtedy tylko te nieudane
      */
     public synchronized boolean restore() throws IOException {
+        return restoreSaved(false);
+    }
+
+    /**
+     * @param afterFailedChange przywraca wszystko bez patrzenia na bieżące ustawienia: polecenie przerwane
+     *                          limitem czasu może się jeszcze wykonać, więc odczyt „bez zmian” niczego nie dowodzi
+     */
+    private boolean restoreSaved(boolean afterFailedChange) throws IOException {
         Optional<List<AdapterDns>> saved = state.load();
         if (saved.isEmpty()) {
             return false;
         }
-        List<AdapterDns> failed = new ArrayList<>();
-        List<IOException> causes = new ArrayList<>();
+        List<AdapterDns> remaining = new ArrayList<>(saved.get());
+        List<Exception> causes = new ArrayList<>();
         for (AdapterDns original : saved.get()) {
+            int index = remaining.indexOf(original);
             try {
-                restoreAdapter(original);
-            } catch (IOException e) {
-                failed.add(original);
-                causes.add(e);
+                AdapterDns target = afterFailedChange ? original : keepUserChanges(original);
+                if (!target.equals(original)) {
+                    // Zanim cokolwiek ruszymy, zapisujemy też serwery wpisane w trakcie przez użytkownika.
+                    remaining.set(index, target);
+                    state.save(remaining);
+                }
+                restoreAdapter(target, afterFailedChange);
+                remaining.remove(index);
+            } catch (IOException | RuntimeException e) {
+                causes.add(e); // błąd jednej karty nie może zatrzymać pozostałych
             }
         }
         flushCache();
-        if (failed.isEmpty()) {
+        if (remaining.isEmpty()) {
             state.delete();
             return true;
         }
-        state.save(failed);
-        String names = String.join(", ", failed.stream().map(AdapterDns::name).toList());
+        state.save(remaining);
+        String names = String.join(", ", remaining.stream().map(AdapterDns::name).toList());
         IOException summary = new IOException("Nie udało się przywrócić DNS kart: " + names
                 + ". Uruchom polecenie restore albo ustaw DNS według README.");
         causes.forEach(summary::addSuppressed);
         throw summary;
     }
 
-    private void restoreAdapter(AdapterDns original) throws IOException {
+    /** Ustawienia do przywrócenia: zapisane, ale z serwerami, które użytkownik zmienił w trakcie. */
+    private AdapterDns keepUserChanges(AdapterDns original) throws IOException {
         Optional<AdapterDns> current = dns.find(original.id());
-        // Karta usunięta z systemu albo DNS zmieniony przez użytkownika: nie ma tu już nic naszego.
-        if (current.isEmpty() || !current.get().pointsToLoopback()) {
+        if (current.isEmpty()) {
+            return original;
+        }
+        return new AdapterDns(original.id(), original.name(),
+                chosenByUser(current.get().manualV4()) ? current.get().manualV4() : original.manualV4(),
+                chosenByUser(current.get().manualV6()) ? current.get().manualV6() : original.manualV6(),
+                original.effectiveV4(), original.effectiveV6());
+    }
+
+    /**
+     * Pusta lista to nie wybór użytkownika: tak samo wygląda przywracanie przerwane w połowie,
+     * po przejściu na tryb automatyczny, a przed wpisaniem serwerów.
+     */
+    private static boolean chosenByUser(List<String> servers) {
+        return !servers.isEmpty() && servers.stream().noneMatch(AdapterDns::isLoopback);
+    }
+
+    private void restoreAdapter(AdapterDns target, boolean evenIfUnchanged) throws IOException {
+        Optional<AdapterDns> current = dns.find(target.id());
+        if (current.isEmpty()) {
+            return; // karta usunięta z systemu
+        }
+        if (!evenIfUnchanged && current.get().hasSameManualServers(target)) {
             return;
         }
-        dns.restore(original);
-        Optional<AdapterDns> after = dns.find(original.id());
-        if (after.isPresent() && !after.get().hasSameManualServers(original)) {
-            throw new IOException("Karta " + original.name() + " ma nadal inne ustawienia, choć system zgłosił sukces");
+        dns.restore(target);
+        Optional<AdapterDns> after = dns.find(target.id());
+        if (after.isPresent() && !after.get().hasSameManualServers(target)) {
+            throw new IOException("Karta " + target.name() + " ma nadal inne ustawienia, choć system zgłosił sukces");
         }
     }
 
@@ -140,7 +177,7 @@ public final class DnsSwitcher implements AutoCloseable {
     private void flushCache() {
         try {
             dns.flushCache();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             System.err.println("Nie udało się wyczyścić pamięci DNS systemu: " + e.getMessage());
         }
     }

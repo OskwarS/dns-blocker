@@ -216,6 +216,8 @@ Stałą nazwę przeglądarka lub Windows mogłyby mieć w cache. Zapytanie by wt
 
 **Sprawdzone na żywo:** przeglądarka wbudowana w aplikację Claude; w Edge blokowanie potwierdził autor.
 
+**Ograniczenie w Firefoksie:** gdy szyfrowany DNS odpowie „nie ma takiej nazwy”, Firefox może zapytać jeszcze zwykły DNS (tryb „najpierw szyfrowany”). Bloker zobaczy wtedy nazwę testową, choć zwykłe strony go omijają. Dlatego panel w Firefoksie prosi o sprawdzenie ustawień.
+
 **Ograniczenie:** wynik dotyczy tylko przeglądarki, w której otwarto panel. Bloker wykrywa obejście, ale go nie uniemożliwia.
 
 ## 24. Najpierw zapis, potem zmiana
@@ -260,7 +262,7 @@ Sprzątanie działa w osobnym wątku. Mogłoby się skończyć, zanim główny w
 Z życia: internet z telefonu przez USB to osobna karta, która znika po odłączeniu kabla. Windows pamięta jej ustawienia, więc bez przywrócenia wróciłaby później z `127.0.0.1` i bez internetu.
 
 **Pytanie: co, jeśli użytkownik sam zmieni DNS w trakcie działania?**
-Szanujemy to. Przywracamy tylko karty, które nadal wskazują na bloker.
+Szanujemy to, osobno dla IPv4 i IPv6: wpisane przez niego serwery zostają. Wyjątek to przejście na tryb automatyczny, gdy wcześniej serwery były ręczne. Wygląda tak samo jak przywracanie przerwane w połowie, więc wpisujemy zapisane serwery.
 
 ## 29. PowerShell zamiast wywołań systemu wprost
 
@@ -301,7 +303,7 @@ Czytamy je przed zmianą. Adresów pętli zwrotnej nie przyjmujemy, bo bloker py
 | zabicie procesu | nie | ponowny `start` |
 
 **Pytanie: czemu shutdown hook nie wystarczy?**
-Zabity proces nie wykonuje już żadnego kodu. Po zamknięciu okna Windows daje programowi tylko krótki czas, a my musimy w nim uruchomić PowerShell. Dlatego poprawność opiera się na pliku zapisanym przed zmianą, a hook jest tylko wygodą.
+Zabity proces nie wykonuje już żadnego kodu. Po zamknięciu okna program znika prawie od razu: w próbach recenzenta hook nie zdążył nic zapisać, a my musielibyśmy jeszcze uruchomić PowerShell. Wyłączenia Windows w trakcie pracy nie sprawdzaliśmy, ale trzeba się spodziewać tego samego. Dlatego poprawność opiera się na pliku zapisanym przed zmianą, a hook jest tylko wygodą.
 
 **Odrzucone:** osobny proces-strażnik, który przywracałby DNS po śmierci blokera. Jego też można zabić, więc plik i tak byłby potrzebny.
 
@@ -329,3 +331,17 @@ Potrzeba, dlatego jest `Semaphore` na 1000 zapytań. Chroni pamięć i gniazda, 
 
 **Pytanie: pomiar pokazał, że blokada spowalnia. Czemu jej nie usuniesz?**
 Cache z blokadą wytrzymuje około 3,9 mln odczytów na sekundę, a cały serwer około 66 tysięcy zapytań. Przyspieszanie cache nic by nie zmieniło. Gdyby stał się wąskim gardłem, podzieliłbym go na kilka części z osobnymi blokadami.
+
+## 36. Co znalazła niezależna recenzja
+
+Kod przeczytał osobny agent AI, który nie znał historii projektu. Poważne zgłoszenia najpierw odtworzyliśmy testami, a potem poprawiliśmy.
+
+| Błąd | Skutek | Poprawka |
+|---|---|---|
+| Przywracanie przerwane po przejściu na tryb automatyczny wyglądało jak zmiana użytkownika | ręczne serwery przepadały, a program zgłaszał sukces | pusta lista nie jest już uznawana za wybór użytkownika |
+| Każdy błąd odczytu rejestru oznaczał „karty nie ma” | kasowanie zapisu kart, które nadal wskazują na bloker | karta znika tylko wtedy, gdy nie ma jej na pełnej liście |
+| Cofanie nieudanej zmiany pomijało karty wyglądające na niezmienione | spóźniona zmiana mogła zostawić kartę bez działającego DNS | cofamy zawsze wszystkie karty |
+| Trzeci serwer nadrzędny nigdy nie był pytany | brak odpowiedzi mimo działającego serwera | pytamy każdy i pamiętamy ostatni działający |
+
+**Pytanie: czemu testy tego nie wykryły?**
+Atrapa psuła się tylko tak, jak przewidział autor: cała operacja się udaje albo cała nie. Brakowało awarii w połowie i błędu samego odczytu.

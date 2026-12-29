@@ -25,7 +25,7 @@ import java.util.List;
  * odpowiedź, musi więc odgadnąć obie wartości, zanim przyjdzie ta prawdziwa.
  */
 public final class NetworkUpstream implements Upstream {
-    private static final int ATTEMPTS = 2;
+    private static final int MIN_ATTEMPTS = 2;
     private static final int FLAG_RESPONSE = 0x8000;
     private static final int MIN_UDP_BUFFER = 4096;
     private static final int FIRST_DYNAMIC_PORT = 49152;
@@ -33,28 +33,37 @@ public final class NetworkUpstream implements Upstream {
     private static final int PORT_DRAWS = 10;
 
     private final List<InetSocketAddress> servers;
+    private final int attempts;
+    /** Limit jednej próby. */
     private final Duration timeout;
+    /** Serwer, który ostatnio odpowiedział. Dzięki temu niedziałający pierwszy nie opóźnia każdego pytania. */
+    private volatile int preferred;
     private final SecureRandom random = new SecureRandom();
 
+    /** @param timeout limit próby przy jednym lub dwóch serwerach; przy większej liczbie dzielimy ten sam łączny czas */
     public NetworkUpstream(List<InetSocketAddress> servers, Duration timeout) {
         if (servers.isEmpty()) {
             throw new IllegalArgumentException("Potrzebny jest co najmniej jeden serwer nadrzędny");
         }
         this.servers = List.copyOf(servers);
-        this.timeout = timeout;
+        this.attempts = Math.max(MIN_ATTEMPTS, servers.size());
+        this.timeout = timeout.multipliedBy(MIN_ATTEMPTS).dividedBy(attempts);
     }
 
     @Override
     public byte[] query(byte[] query, DnsQuery parsed, boolean tcp) throws IOException {
         IOException failure = null;
-        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-            InetSocketAddress server = servers.get(attempt % servers.size());
+        int first = preferred;
+        for (int attempt = 0; attempt < attempts; attempt++) {
+            int index = (first + attempt) % servers.size();
+            InetSocketAddress server = servers.get(index);
             try {
                 int id = random.nextInt(0x10000);
                 byte[] outgoing = withId(query, id);
                 byte[] response = tcp
                         ? exchangeTcp(server, outgoing, id, parsed)
                         : exchangeUdp(server, outgoing, id, parsed);
+                preferred = index;
                 return withId(response, parsed.id());
             } catch (IOException e) {
                 if (failure != null) {

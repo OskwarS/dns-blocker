@@ -135,7 +135,9 @@ async function checkBypass() {
     const { seen } = await getJson(`/api/check/${token}`);
     byId('bypass').classList.toggle('critical', !seen);
     setText('bypass-text', seen
-      ? 'Ta przeglądarka korzysta z blokera.'
+      ? 'Zapytania tej przeglądarki docierają do blokera.' + (navigator.userAgent.includes('Firefox')
+        ? ' Firefox z włączonym „DNS przez HTTPS” może jednak omijać go dla zwykłych stron, więc sprawdź tę opcję w ustawieniach prywatności.'
+        : '')
       : 'Uwaga: ta przeglądarka omija bloker. Najpewniej używa szyfrowanego DNS. Wyłącz w jej ustawieniach prywatności „bezpieczny DNS” (w Firefoksie „DNS przez HTTPS”) i sprawdź ponownie.');
   } catch {
     setText('bypass-text', 'Nie udało się sprawdzić, czy przeglądarka korzysta z blokera.');

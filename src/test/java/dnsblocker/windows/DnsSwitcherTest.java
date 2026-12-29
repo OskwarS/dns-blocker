@@ -251,4 +251,73 @@ class DnsSwitcherTest {
         assertTrue(open().restore());
         assertEquals(before, dns.adapters);
     }
+
+    @Test
+    void finishesRestoreInterruptedAfterReset() throws Exception {
+        open().engage();
+        dns.interruptedRestore.add("eth");
+        assertThrows(IOException.class, switcher::restore);
+        assertEquals(List.of(), dns.adapters.get("eth").manualV4());
+
+        dns.interruptedRestore.clear();
+        assertTrue(switcher.restore());
+        assertEquals(before, dns.adapters);
+    }
+
+    @Test
+    void keepsIpv4ChangedByUserWhenIpv6StillPointsToBlocker() throws Exception {
+        open().engage();
+        dns.setManual("eth", List.of("9.9.9.9"), List.of("::1"));
+
+        switcher.restore();
+        assertEquals(List.of("9.9.9.9"), dns.adapters.get("eth").manualV4());
+        assertEquals(List.of(), dns.adapters.get("eth").manualV6());
+    }
+
+    @Test
+    void remembersUserServersWhenTheirRestoreIsInterrupted() throws Exception {
+        open().engage();
+        dns.setManual("eth", List.of("9.9.9.9"), List.of("::1"));
+        dns.interruptedRestore.add("eth");
+        assertThrows(IOException.class, switcher::restore);
+
+        dns.interruptedRestore.clear();
+        switcher.restore();
+        assertEquals(List.of("9.9.9.9"), dns.adapters.get("eth").manualV4());
+    }
+
+    /** Przerwane polecenie może się jeszcze wykonać, więc odczyt „bez zmian” niczego nie dowodzi. */
+    @Test
+    void rollbackRestoresEvenAdapterThatLooksUntouched() throws Exception {
+        dns.unclearChange.add("wifi");
+
+        assertThrows(IOException.class, open()::engage);
+        assertTrue(dns.operations.contains("przywrócenie wifi"), dns.operations.toString());
+    }
+
+    @Test
+    void undoesChangesAfterUnexpectedException() throws Exception {
+        int[] calls = {0};
+        dns.beforeChange = () -> {
+            if (++calls[0] == 2) {
+                throw new IllegalStateException("błąd w programie");
+            }
+        };
+        assertThrows(IllegalStateException.class, open()::engage);
+        assertEquals(before, dns.adapters);
+    }
+
+    @Test
+    void unexpectedExceptionDoesNotStopRestoringOtherAdapters() throws Exception {
+        open().engage();
+        int[] calls = {0};
+        dns.beforeRestore = () -> {
+            if (++calls[0] == 1) {
+                throw new IllegalStateException("błąd w programie");
+            }
+        };
+        assertThrows(IOException.class, switcher::restore);
+        assertEquals(WIFI, dns.adapters.get("wifi"));
+        assertEquals(List.of(ETHERNET), state.load().orElseThrow());
+    }
 }

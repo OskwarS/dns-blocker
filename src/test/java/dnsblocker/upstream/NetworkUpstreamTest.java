@@ -107,4 +107,21 @@ class NetworkUpstreamTest {
         return new NetworkUpstream(List.of(servers), Duration.ofMillis(timeoutMillis))
                 .query(QUERY, DnsParser.parseQuery(QUERY), tcp);
     }
+
+    @Test
+    void triesEveryServerAndRemembersWorkingOne() throws Exception {
+        try (FakeUpstream first = new FakeUpstream(Behavior.SILENT, Behavior.SILENT);
+                FakeUpstream second = new FakeUpstream(Behavior.SILENT, Behavior.SILENT);
+                FakeUpstream third = new FakeUpstream()) {
+            NetworkUpstream upstream = new NetworkUpstream(
+                    List.of(first.address(), second.address(), third.address()), Duration.ofMillis(300));
+            for (int i = 0; i < 3; i++) {
+                assertArrayEquals(FakeUpstream.answer(QUERY),
+                        upstream.query(QUERY, DnsParser.parseQuery(QUERY), false));
+            }
+            assertEquals(1, first.receivedIds().size());
+            assertEquals(1, second.receivedIds().size());
+            assertEquals(3, third.receivedIds().size());
+        }
+    }
 }

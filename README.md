@@ -12,7 +12,7 @@ Lokalny bloker reklam na poziomie DNS dla Windows, napisany w czystej Javie 25, 
 - ponad 85 tys. blokowanych domen i własna lista wyjątków,
 - panel tylko dla tego komputera, który wykrywa też szyfrowany DNS omijający bloker,
 - przywracanie ustawień sieci po Ctrl+C, a po awarii jednym poleceniem,
-- 244 testy i [pomiary wydajności](docs/pomiary.md), także te niekorzystne dla wybranych rozwiązań.
+- 254 testy i [pomiary wydajności](docs/pomiary.md), także te niekorzystne dla wybranych rozwiązań.
 
 ## Jak to działa
 
@@ -67,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File scripts\ask.ps1 doubleclick.net
 
 Panel jest pod adresem http://127.0.0.1:8080.
 
-**4. Kończ klawiszami Ctrl+C**, a na pytanie `Terminate batch job (Y/N)?` odpowiedz `Y`. **Nie zamykaj okna krzyżykiem:** Windows kończy wtedy program, zanim ten przywróci DNS, i strony przestają się otwierać. Naprawi to `restore` albo ponowne uruchomienie blokera.
+**4. Kończ klawiszami Ctrl+C**, a na pytanie `Terminate batch job (Y/N)?` odpowiedz `Y`. **Nie zamykaj okna krzyżykiem:** Windows kończy wtedy program, zanim ten przywróci DNS, i strony przestają się otwierać. Naprawi to `restore` albo ponowne uruchomienie blokera. **Tak samo wciśnij Ctrl+C przed wyłączeniem, ponownym uruchomieniem lub wylogowaniem z Windows.** Jeśli zapomnisz i po starcie nie ma internetu, uruchom `restore`.
 
 ### Gdy strona przestanie działać
 
@@ -116,7 +116,7 @@ Wątki wirtualne nie są więc szybsze od dobrze dobranej puli, ale nie trzeba z
 
 - Nie blokuje reklam na YouTube, Facebooku ani sponsorowanych wyników Google, bo przychodzą z tych samych domen co treść.
 - Nie usuwa ramek po reklamach, więc na stronach mogą zostać puste miejsca.
-- Programy z własnym szyfrowanym DNS i VPN omijają bloker. Panel ostrzega o tym tylko dla przeglądarki, w której jest otwarty.
+- Programy z własnym szyfrowanym DNS i VPN omijają bloker. Panel ostrzega o tym tylko dla przeglądarki, w której jest otwarty, a w Firefoksie może tego nie wykryć.
 - Po zmianie sieci trzeba uruchomić bloker ponownie.
 - Panel nie pokazuje, który program zapytał o domenę.
 - Zapytania do serwera nadrzędnego nie są szyfrowane, a podpisy DNSSEC nie są sprawdzane.

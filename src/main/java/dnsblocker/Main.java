@@ -51,7 +51,7 @@ public final class Main {
                 case CHECK -> System.out.print(
                         SystemCheck.describe(main.dns, main.portOwner, main.state, main.dns.isAdministrator()));
             }
-        } catch (IOException | IllegalStateException e) {
+        } catch (IOException | RuntimeException e) {
             printFailure(e);
             System.exit(1); // uruchamia też sprzątanie zarejestrowane w start()
         }
@@ -67,7 +67,7 @@ public final class Main {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
                 blocker.close();
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 printFailure(e);
             }
         }));

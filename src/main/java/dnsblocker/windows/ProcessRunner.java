@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 
 public final class ProcessRunner implements CommandRunner {
@@ -29,6 +30,8 @@ public final class ProcessRunner implements CommandRunner {
                 throw new IOException("Polecenie " + command.getFirst() + " nie zakończyło się na czas");
             }
             return new Result(process.exitValue(), output.join(), error.join());
+        } catch (CompletionException e) {
+            throw new IOException("Nie udało się odczytać wyniku polecenia " + command.getFirst(), e.getCause());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Przerwano polecenie " + command.getFirst(), e);

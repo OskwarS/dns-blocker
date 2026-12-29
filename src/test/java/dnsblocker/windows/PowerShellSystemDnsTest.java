@@ -23,6 +23,9 @@ class PowerShellSystemDnsTest {
     private static final Result OK = new Result(0, "", "");
     private static final Result NOT_FOUND = new Result(1, "", "ERROR: The system was unable to find the key");
 
+    private static final Result OTHER_KEYS = new Result(0,
+            "HKEY_LOCAL_MACHINE\\SYSTEM\\...\\Interfaces\\{99999999-1111-2222-3333-444455556666}\r\n", "");
+
     private final List<List<String>> commands = new ArrayList<>();
     private final Deque<Result> results = new ArrayDeque<>();
     private final PowerShellSystemDns dns = new PowerShellSystemDns(command -> {
@@ -68,14 +71,14 @@ class PowerShellSystemDnsTest {
     @Test
     void acceptsServersSeparatedBySpaces() throws Exception {
         results.add(new Result(0, "    NameServer    REG_SZ    1.1.1.1 8.8.8.8\n", ""));
-        results.add(NOT_FOUND);
+        results.addAll(List.of(NOT_FOUND, OTHER_KEYS));
 
         assertEquals(List.of("1.1.1.1", "8.8.8.8"), dns.find(GUID).orElseThrow().manualV4());
     }
 
     @Test
     void reportsUnknownAdapter() throws Exception {
-        results.addAll(List.of(NOT_FOUND, NOT_FOUND));
+        results.addAll(List.of(NOT_FOUND, OTHER_KEYS, NOT_FOUND, OTHER_KEYS));
 
         assertEquals(Optional.empty(), dns.find(GUID));
     }
@@ -157,5 +160,17 @@ class PowerShellSystemDnsTest {
         assertTrue(command.getFirst().endsWith("\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"), command.toString());
         assertEquals("-EncodedCommand", command.get(command.size() - 2));
         return new String(Base64.getDecoder().decode(command.getLast()), StandardCharsets.UTF_16LE);
+    }
+
+    /** Uznanie karty za usuniętą kasuje zapis jej ustawień, więc zwykły błąd odczytu nie wystarcza. */
+    @Test
+    void readFailureDoesNotMeanAdapterIsGone() {
+        results.addAll(List.of(NOT_FOUND,
+                new Result(0, "HKEY_LOCAL_MACHINE\\...\\Interfaces\\" + GUID.toLowerCase() + "\r\n", "")));
+        assertThrows(IOException.class, () -> dns.find(GUID));
+
+        results.clear();
+        results.addAll(List.of(new Result(0xC0000142, "", ""), new Result(0xC0000142, "", "")));
+        assertThrows(IOException.class, () -> dns.find(GUID));
     }
 }

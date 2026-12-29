@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import java.io.PrintStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -157,5 +159,29 @@ class BlocklistLoaderTest {
         return IntStream.rangeClosed(1, 1000)
                 .mapToObj(i -> "0.0.0.0 " + prefix + i + ".example.com")
                 .collect(Collectors.joining("\n"));
+    }
+
+    /** Tak zapisuje plik przekierowanie {@code >} w Windows PowerShell 5.1. */
+    @Test
+    void readsAllowFileSavedAsUtf16() throws Exception {
+        Files.write(dir.resolve("allow.txt"), "\uFEFFold1.example.com\r\n".getBytes(StandardCharsets.UTF_16LE));
+
+        assertFalse(load("/list").isBlocked("old1.example.com"));
+    }
+
+    @Test
+    void warnsAboutAllowFileLineItCannotUse() throws Exception {
+        Files.writeString(dir.resolve("allow.txt"), "# komentarz\n\nhttps://old1.example.com/strona\nold2.example.com\n");
+        PrintStream original = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        try {
+            load("/list");
+        } finally {
+            System.setErr(original);
+        }
+        String warnings = captured.toString(StandardCharsets.UTF_8);
+        assertTrue(warnings.contains("https://old1.example.com/strona"), warnings);
+        assertEquals(1, warnings.lines().count(), warnings);
     }
 }

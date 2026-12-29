@@ -48,7 +48,11 @@ public record AdapterDns(
     /** Czy choć jeden ręcznie wpisany serwer to ten komputer. */
     public boolean pointsToLoopback() {
         return Stream.concat(manualV4.stream(), manualV6.stream())
-                .anyMatch(server -> server.startsWith("127.") || server.equals("::1"));
+                .anyMatch(AdapterDns::isLoopback);
+    }
+
+    static boolean isLoopback(String server) {
+        return server.startsWith("127.") || server.equals("::1");
     }
 
     /** Porównuje adresy, a nie ich zapis, bo Windows może np. skrócić adres IPv6. */

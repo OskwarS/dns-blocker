@@ -5,16 +5,19 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -43,8 +46,34 @@ public final class BlocklistLoader {
 
     /** Brak pliku wyjątków jest w porządku; brak jakiejkolwiek listy kończy się wyjątkiem. */
     public Blocklist load(URI source, Path allowFile) throws IOException {
-        Set<String> allowed = Files.exists(allowFile) ? readDomains(Files.newInputStream(allowFile)) : Set.of();
+        Set<String> allowed = Files.exists(allowFile) ? readAllowFile(allowFile) : Set.of();
         return new Blocklist(new HashDomainSet(loadBlocked(source)), new HashDomainSet(allowed));
+    }
+
+    /** Ten plik pisze człowiek, więc o każdej niezrozumiałej linii mówimy, zamiast ją po cichu pominąć. */
+    private static Set<String> readAllowFile(Path file) throws IOException {
+        byte[] content = Files.readAllBytes(file);
+        Set<String> allowed = new HashSet<>();
+        for (String line : new String(content, encodingOf(content)).lines().toList()) {
+            Set<String> domains = BlocklistParser.parse(new BufferedReader(new StringReader(line)));
+            String text = line.replace("\uFEFF", "").strip();
+            if (domains.isEmpty() && !text.isEmpty() && !text.startsWith("#")) {
+                System.err.println("Pomijam linię w " + file.getFileName() + ", bo to nie jest sama domena: " + text);
+            }
+            allowed.addAll(domains);
+        }
+        return allowed;
+    }
+
+    /** Przekierowanie {@code >} w Windows PowerShell 5.1 zapisuje zwykle UTF-16 ze znacznikiem na początku. */
+    private static Charset encodingOf(byte[] content) {
+        if (content.length >= 2 && content[0] == (byte) 0xFF && content[1] == (byte) 0xFE) {
+            return StandardCharsets.UTF_16LE;
+        }
+        if (content.length >= 2 && content[0] == (byte) 0xFE && content[1] == (byte) 0xFF) {
+            return StandardCharsets.UTF_16BE;
+        }
+        return StandardCharsets.UTF_8;
     }
 
     private Set<String> loadBlocked(URI source) throws IOException {

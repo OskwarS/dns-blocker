@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -99,11 +100,19 @@ public final class PowerShellSystemDns implements SystemDns {
         return Optional.of(new AdapterDns(id, id, manualV4, manualV6, manualV4, manualV6));
     }
 
-    /** Pusty wynik, gdy rejestr nie zna karty. */
+    /**
+     * Pusty wynik, gdy rejestr na pewno nie zna karty. Sam błąd odczytu tego nie dowodzi, a po uznaniu
+     * karty za usuniętą skasowalibyśmy zapis jej ustawień.
+     */
     private Optional<List<String>> manualServers(String service, String id) throws IOException {
-        Result result = runner.run(List.of(system32 + "reg.exe", "query",
-                "HKLM\\" + REGISTRY.formatted(service) + id));
+        String interfaces = "HKLM\\" + REGISTRY.formatted(service);
+        Result result = runner.run(List.of(system32 + "reg.exe", "query", interfaces + id));
         if (result.exitCode() != 0) {
+            Result all = runner.run(List.of(system32 + "reg.exe", "query",
+                    interfaces.substring(0, interfaces.length() - 1)));
+            if (all.exitCode() != 0 || all.output().toLowerCase(Locale.ROOT).contains(id.toLowerCase(Locale.ROOT))) {
+                throw new IOException("Nie udało się odczytać z rejestru ustawień karty " + id);
+            }
             return Optional.empty();
         }
         Matcher matcher = MANUAL_SERVERS.matcher(result.output());

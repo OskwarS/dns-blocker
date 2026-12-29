@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dnsblocker.blocklist.Blocklist;
 import dnsblocker.blocklist.HashDomainSet;
 import dnsblocker.cache.DnsCache;
+import dnsblocker.panel.BypassCheck;
 import dnsblocker.stats.Stats;
 import dnsblocker.testing.FakeUpstream;
 import dnsblocker.upstream.NetworkUpstream;
@@ -135,7 +136,7 @@ class LargeAnswersAndLimitsTest {
         Blocklist empty = new Blocklist(new HashDomainSet(Set.of()), new HashDomainSet(Set.of()));
         QueryHandler handler = new QueryHandler(empty, new DnsCache(100, InstantSource.system()),
                 new NetworkUpstream(List.of(upstream.address()), Duration.ofSeconds(1)),
-                new Stats(InstantSource.system()));
+                new Stats(InstantSource.system()), new BypassCheck());
         return TestServers.start(handler, address, maxConcurrent, tcpIdleLimit);
     }
 

@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dnsblocker.blocklist.Blocklist;
 import dnsblocker.blocklist.HashDomainSet;
 import dnsblocker.cache.DnsCache;
+import dnsblocker.panel.BypassCheck;
 import dnsblocker.stats.Outcome;
 import dnsblocker.stats.QueryEntry;
 import dnsblocker.stats.Stats;
@@ -23,10 +24,12 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executors;
@@ -39,6 +42,7 @@ class DnsServerTest {
     private static final byte[] QUERY = bytes("1234 0100 0001 0000 0000 0000", EXAMPLE_COM, A_IN);
     private static final byte[] SERVFAIL = bytes("1234 8182 0001 0000 0000 0000", EXAMPLE_COM, A_IN);
 
+    private final BypassCheck bypassCheck = new BypassCheck();
     private final Stats stats = new Stats(InstantSource.system());
 
     private static final Blocklist BLOCKLIST = new Blocklist(
@@ -139,7 +143,7 @@ class DnsServerTest {
                 freePort = probe.getLocalPort();
             }
             InetSocketAddress free = new InetSocketAddress("127.0.0.1", freePort);
-            try (DnsServer server = new DnsServer(new QueryHandler(BLOCKLIST, newCache(), (query, parsed, tcp) -> query, stats),
+            try (DnsServer server = new DnsServer(new QueryHandler(BLOCKLIST, newCache(), (query, parsed, tcp) -> query, stats, bypassCheck),
                     List.of(free, (InetSocketAddress) taken.getLocalSocketAddress()), 1000)) {
                 assertThrows(BindException.class, server::start);
                 new DatagramSocket(free).close();
@@ -178,6 +182,25 @@ class DnsServerTest {
         assertTrue(entries.getFirst().nanos() >= Duration.ofMillis(20).toNanos(), entries.toString());
     }
 
+    @Test
+    void answersSpecialNamesItselfAndKeepsThemOutOfStats() throws Exception {
+        try (FakeUpstream upstream = new FakeUpstream(); DnsServer server = start(upstream, 1000, "127.0.0.1")) {
+            String token = bypassCheck.newToken();
+            String checkName = "10" + HexFormat.of().formatHex(token.getBytes(StandardCharsets.US_ASCII))
+                    + "05 636865636b 0a 646e73626c6f636b6572 04 74657374 00";
+            // use-application-dns.net: Firefox pyta o tę nazwę, zanim sam włączy szyfrowany DNS.
+            String firefoxName = "13 7573652d6170706c69636174696f6e2d646e73 03 6e6574 00";
+
+            for (String name : List.of(checkName, firefoxName)) {
+                assertArrayEquals(bytes("1234 8183 0001 0000 0000 0000", name, A_IN),
+                        ask(server, bytes("1234 0100 0001 0000 0000 0000", name, A_IN)));
+            }
+            assertTrue(bypassCheck.wasSeen(token));
+            assertTrue(upstream.receivedIds().isEmpty());
+            assertEquals(0, stats.snapshot().total());
+        }
+    }
+
     private static DnsCache newCache() {
         return new DnsCache(1000, InstantSource.system());
     }
@@ -189,7 +212,7 @@ class DnsServerTest {
 
     private DnsServer start(FakeUpstream upstream, int timeoutMillis, String address) throws IOException {
         DnsServer server = TestServers.start(new QueryHandler(BLOCKLIST, newCache(),
-                new NetworkUpstream(List.of(upstream.address()), Duration.ofMillis(timeoutMillis)), stats),
+                new NetworkUpstream(List.of(upstream.address()), Duration.ofMillis(timeoutMillis)), stats, bypassCheck),
                 address, 1000, Duration.ofSeconds(10));
         assertEquals(1, server.boundAddresses().size());
         return server;

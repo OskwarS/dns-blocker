@@ -2,6 +2,7 @@ package dnsblocker.server;
 
 import dnsblocker.blocklist.Blocklist;
 import dnsblocker.cache.DnsCache;
+import dnsblocker.panel.BypassCheck;
 import dnsblocker.protocol.DnsParser;
 import dnsblocker.protocol.DnsQuery;
 import dnsblocker.protocol.MalformedPacketException;
@@ -17,18 +18,24 @@ public final class QueryHandler {
     private static final int HEADER_LENGTH = 12;
     private static final int OPCODE_MASK = 0x7800;
     private static final int RCODE_SERVER_FAILURE = 2;
+    private static final int RCODE_NO_SUCH_DOMAIN = 3;
     private static final int RCODE_NOT_IMPLEMENTED = 4;
+    /** Brak tej domeny Firefox rozumie jako prośbę, by sam nie włączał szyfrowanego DNS. */
+    private static final String FIREFOX_CANARY = "use-application-dns.net";
 
     private final Blocklist blocklist;
     private final DnsCache cache;
     private final Upstream upstream;
     private final Stats stats;
+    private final BypassCheck bypassCheck;
 
-    public QueryHandler(Blocklist blocklist, DnsCache cache, Upstream upstream, Stats stats) {
+    public QueryHandler(Blocklist blocklist, DnsCache cache, Upstream upstream, Stats stats,
+            BypassCheck bypassCheck) {
         this.blocklist = blocklist;
         this.cache = cache;
         this.upstream = upstream;
         this.stats = stats;
+        this.bypassCheck = bypassCheck;
     }
 
     /** Pusty wynik oznacza, że na ten pakiet nie wolno odpowiadać. */
@@ -55,7 +62,11 @@ public final class QueryHandler {
         if ((query.flags() & OPCODE_MASK) != 0) {
             return ResponseBuilder.error(packet, query, RCODE_NOT_IMPLEMENTED);
         }
-        if (blocklist.isBlocked(query.question().name())) {
+        String name = query.question().name();
+        if (bypassCheck.observe(name) || name.equals(FIREFOX_CANARY)) {
+            return ResponseBuilder.error(packet, query, RCODE_NO_SUCH_DOMAIN);
+        }
+        if (blocklist.isBlocked(name)) {
             return counted(ResponseBuilder.blocked(packet, query), query, Outcome.BLOCKED, start);
         }
         Optional<byte[]> cached = cache.get(packet, query);

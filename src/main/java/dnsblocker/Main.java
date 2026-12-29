@@ -3,6 +3,8 @@ package dnsblocker;
 import dnsblocker.blocklist.Blocklist;
 import dnsblocker.blocklist.BlocklistLoader;
 import dnsblocker.cache.DnsCache;
+import dnsblocker.panel.BypassCheck;
+import dnsblocker.panel.PanelServer;
 import dnsblocker.server.DnsServer;
 import dnsblocker.server.QueryHandler;
 import dnsblocker.stats.Stats;
@@ -56,9 +58,11 @@ public final class Main {
                 + ", wyjątki: " + blocklist.allowed().size());
 
         DnsCache cache = new DnsCache(CACHE_ENTRIES, InstantSource.system());
+        BypassCheck bypassCheck = new BypassCheck();
         Stats stats = new Stats(InstantSource.system());
         DnsServer server = new DnsServer(
-                new QueryHandler(blocklist, cache, new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT), stats),
+                new QueryHandler(blocklist, cache, new NetworkUpstream(upstreams, UPSTREAM_TIMEOUT), stats,
+                        bypassCheck),
                 listen, MAX_CONCURRENT);
         try {
             server.start();
@@ -66,7 +70,18 @@ public final class Main {
             System.err.println("Nie można otworzyć portu " + options.port() + ": " + e.getMessage());
             System.exit(1);
         }
-        Runtime.getRuntime().addShutdownHook(new Thread(server::close));
-        System.out.println("Serwer działa na 127.0.0.1 i ::1, port " + options.port() + ". Ctrl+C kończy pracę.");
+        PanelServer panel = new PanelServer(stats, server::droppedCount, bypassCheck, false, options.panelPort());
+        try {
+            panel.start();
+        } catch (IOException e) {
+            System.err.println("Nie można otworzyć portu panelu " + options.panelPort() + ": " + e.getMessage());
+            System.exit(1);
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            panel.close();
+            server.close();
+        }));
+        System.out.println("Serwer działa na 127.0.0.1 i ::1, port " + options.port() + ".");
+        System.out.println("Panel: http://127.0.0.1:" + options.panelPort() + "  Ctrl+C kończy pracę.");
     }
 }

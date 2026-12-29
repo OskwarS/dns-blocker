@@ -185,3 +185,33 @@ Tyle samo co po godzinie dużego ruchu. Historia ma 1000 wpisów, a ranking najw
 Trzeba by pamiętać wszystkie czasy albo przyjąć przybliżenie, np. histogram. Ostatnie 1000 mówi też więcej o tym, co dzieje się teraz.
 
 **Ograniczenie:** mierzymy przygotowanie odpowiedzi, bez czasu w kolejce gniazda i samej wysyłki. Pełny czas widziany przez klienta zmierzymy w zadaniu 11.
+
+## 21. Panel bez biblioteki i bez WebSocket
+
+**Wybór:** `HttpServer` z JDK i zwykły JavaScript. Strona co sekundę pobiera `/api/stats`.
+
+**Odrzucone:** Spring, bo pokazuje go już inny projekt, a tu potrzebujemy kilku adresów. WebSocket, bo dla jednej karty na tym samym komputerze jedno małe zapytanie na sekundę wystarcza, a kod po obu stronach jest prostszy.
+
+**Pytanie: co, gdy odpowiedź trwa dłużej niż sekundę?**
+Następne pobranie planujemy dopiero po zakończeniu poprzedniego, więc zapytania się nie nakładają.
+
+## 22. Kto może czytać panel
+
+**Wybór:** nasłuch tylko na `127.0.0.1`, sprawdzanie nagłówka `Host` i same metody GET.
+
+**Pytanie: po co sprawdzać `Host`, skoro panel jest tylko lokalny?**
+Obca strona może ustawić swoją domenę na adres `127.0.0.1` (DNS rebinding). Przeglądarka uzna wtedy panel za część tej strony i pozwoli jej odczytać historię domen. Wyśle jednak w `Host` nazwę obcej domeny, więc odpowiadamy 403.
+
+**Pytanie: czy nazwa domeny może wstrzyknąć kod na stronę?**
+Może zawierać dowolne bajty, także `<script>`. Dlatego wstawiamy ją przez `textContent`, a nagłówek Content-Security-Policy blokuje kod spoza naszych plików.
+
+## 23. Wykrywanie szyfrowanego DNS
+
+**Wybór:** strona odwołuje się do jednorazowej nazwy `<token>.check.dnsblocker.test`. Jeśli bloker zobaczył to zapytanie, przeglądarka z niego korzysta.
+
+**Odrzucone:** czytanie ustawień przeglądarek z dysku. Każda ma inny format, a my sprawdzamy to, co naprawdę ważne: czy zapytanie dotarło.
+
+**Pytanie: czemu token jest za każdym razem inny?**
+Stałą nazwę przeglądarka lub Windows mogłyby mieć w cache. Zapytanie by wtedy nie wyszło i wynik byłby fałszywy.
+
+**Ograniczenie:** wynik dotyczy tylko przeglądarki, w której otwarto panel. Bloker wykrywa obejście, ale go nie uniemożliwia.

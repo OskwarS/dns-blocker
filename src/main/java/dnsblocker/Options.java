@@ -6,18 +6,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Ustawienia z wiersza poleceń. */
-public record Options(int port, List<InetAddress> upstreams, URI list) {
+public record Options(int port, List<InetAddress> upstreams, URI list, int panelPort) {
     public static final String USAGE =
-            "Użycie: dns-blocker start --no-system-dns --upstream ADRES_IP [--upstream ADRES_IP] [--port PORT] [--list ADRES_URL]";
+            "Użycie: dns-blocker start --no-system-dns --upstream ADRES_IP [--upstream ADRES_IP] [--port PORT] [--panel-port PORT] [--list ADRES_URL]";
     public static final URI DEFAULT_LIST =
             URI.create("https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts");
     private static final int DNS_PORT = 53;
+    private static final int DEFAULT_PANEL_PORT = 8080;
 
     public static Options parse(String... args) {
         if (args.length == 0 || !args[0].equals("start")) {
             throw new IllegalArgumentException("Podaj polecenie start");
         }
         int port = DNS_PORT;
+        int panelPort = DEFAULT_PANEL_PORT;
         URI list = DEFAULT_LIST;
         boolean noSystemDns = false;
         List<InetAddress> upstreams = new ArrayList<>();
@@ -25,6 +27,7 @@ public record Options(int port, List<InetAddress> upstreams, URI list) {
             switch (args[i]) {
                 case "--no-system-dns" -> noSystemDns = true;
                 case "--port" -> port = parsePort(valueAfter(args, i++));
+                case "--panel-port" -> panelPort = parsePort(valueAfter(args, i++));
                 // ofLiteral przyjmuje tylko adres IP. Nazwę trzeba by zamienić przez DNS, którym sami jesteśmy.
                 case "--upstream" -> upstreams.add(InetAddress.ofLiteral(valueAfter(args, i++)));
                 case "--list" -> list = parseHttpUrl(valueAfter(args, i++));
@@ -37,7 +40,7 @@ public record Options(int port, List<InetAddress> upstreams, URI list) {
         if (upstreams.isEmpty()) {
             throw new IllegalArgumentException("Podaj serwer nadrzędny: --upstream ADRES_IP");
         }
-        return new Options(port, List.copyOf(upstreams), list);
+        return new Options(port, List.copyOf(upstreams), list, panelPort);
     }
 
     private static String valueAfter(String[] args, int index) {

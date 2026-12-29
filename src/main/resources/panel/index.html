@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DNS Blocker</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/panel.css">
+</head>
+<body>
+  <header>
+    <h1>DNS Blocker</h1>
+    <p id="uptime" class="muted">Łączenie…</p>
+  </header>
+
+  <p id="offline" class="notice critical" role="alert" hidden></p>
+  <p id="test-mode" class="notice" hidden>Tryb testowy: Windows nie korzysta teraz z blokera, więc widać tylko zapytania wysłane bezpośrednio na jego port.</p>
+  <div id="bypass" class="notice" role="status" hidden>
+    <p id="bypass-text"></p>
+    <button id="bypass-again" type="button">Sprawdź ponownie</button>
+  </div>
+
+  <main>
+    <dl class="tiles">
+      <div><dt>Zapytania</dt><dd id="total">–</dd><dd class="muted" id="problems"></dd></div>
+      <div><dt>Zablokowane</dt><dd id="blocked">–</dd><dd class="muted" id="blocked-count"></dd></div>
+      <div><dt>Z cache</dt><dd id="cache">–</dd><dd class="muted" id="cache-count"></dd></div>
+      <div><dt>Mediana czasu</dt><dd id="median">–</dd><dd class="muted">z ostatnich 1000</dd></div>
+      <div><dt>99% nie dłużej niż</dt><dd id="p99">–</dd><dd class="muted">p99 z ostatnich 1000</dd></div>
+    </dl>
+
+    <div class="columns">
+      <section aria-labelledby="recent-title">
+        <h2 id="recent-title">Ostatnie zapytania</h2>
+        <div class="scroll" tabindex="0" role="region" aria-labelledby="recent-title">
+          <table>
+            <thead><tr><th>Godzina</th><th>Domena</th><th>Typ</th><th>Wynik</th><th class="number">Czas</th></tr></thead>
+            <tbody id="recent"></tbody>
+          </table>
+          <p id="recent-empty" class="empty">Jeszcze żadnych zapytań.</p>
+        </div>
+      </section>
+      <section aria-labelledby="top-title">
+        <h2 id="top-title">Najczęściej blokowane</h2>
+        <ol id="top"></ol>
+        <p id="top-empty" class="empty">Nic jeszcze nie zablokowano.</p>
+      </section>
+    </div>
+  </main>
+  <script src="/panel.js"></script>
+</body>
+</html>

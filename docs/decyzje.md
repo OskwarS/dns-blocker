@@ -287,3 +287,18 @@ Otwarty port nie znaczy, że serwer nadrzędny odpowiada. Pytamy o `example.com`
 Czytamy je przed zmianą. Adresów pętli zwrotnej nie przyjmujemy, bo bloker pytałby sam siebie bez końca.
 
 **Ograniczenie:** po przejściu do innej sieci w trakcie działania bloker nadal pyta serwery z chwili startu. Trzeba go uruchomić ponownie.
+
+## 32. Czego nie gwarantuje sprzątanie przy zamykaniu
+
+**Sprawdzone na Windows 10 (29 grudnia 2026):**
+
+| Zakończenie | Czy DNS wrócił sam | Co naprawia |
+|---|---|---|
+| Ctrl+C | tak, ustawienia kart takie same jak przed startem | nic nie trzeba |
+| zamknięcie okna krzyżykiem | nie | `restore` |
+| zabicie procesu | nie | ponowny `start` |
+
+**Pytanie: czemu shutdown hook nie wystarczy?**
+Zabity proces nie wykonuje już żadnego kodu. Po zamknięciu okna Windows daje programowi tylko krótki czas, a my musimy w nim uruchomić PowerShell. Dlatego poprawność opiera się na pliku zapisanym przed zmianą, a hook jest tylko wygodą.
+
+**Odrzucone:** osobny proces-strażnik, który przywracałby DNS po śmierci blokera. Jego też można zabić, więc plik i tak byłby potrzebny.
